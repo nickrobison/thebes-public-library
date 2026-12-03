@@ -2,6 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { toast } from 'sonner';
+import { CphDialog } from '@nickrobison/colophon';
 import { useImportPolling } from '../../hooks/useArtifacts';
 
 interface AddArtifactDialogProps {
@@ -65,73 +66,67 @@ export function AddArtifactDialog({ isOpen, onClose, onUpload, documentId }: Add
     }
   };
   
-  if (!isOpen) return null;
-  
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg p-6 max-w-md mx-auto">
-        <h3 className="text-lg font-semibold mb-4">Upload Artifact</h3>
-        
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Select File
-            </label>
-            <input
-              ref={fileInputRef}
-              type="file"
-              onChange={handleFileSelect}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              disabled={isUploading}
-            />
-            {selectedFile && (
-              <div className="mt-2 text-sm text-gray-600">
-                Selected: {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
-              </div>
-            )}
-          </div>
-          
-          {importStatus && (
-            <div className="space-y-2">
-              <div className="text-sm font-medium text-gray-700">Upload Status:</div>
-              <div className="flex items-center space-x-2">
-                <div className="flex-1 bg-gray-200 rounded-full h-2">
-                  <div 
-                    className="bg-blue-600 h-2 rounded-full" 
-                    style={{ width: `${importStatus.processingProgress || 0}%` }}
-                  ></div>
-                </div>
-                <span className="text-xs text-gray-600">{importStatus.processingProgress || 0}%</span>
-              </div>
-              <div className="text-xs text-gray-600">
-                Status: <span className={`font-medium ${importStatus.status === 'COMPLETED' ? 'text-green-600' : importStatus.status === 'FAILED' ? 'text-red-600' : 'text-blue-600'}`}>{importStatus.status}</span>
-              </div>
-              {importStatus.error && (
-                <div className="text-xs text-red-600">
-                  Error: {importStatus.error}
-                </div>
-              )}
+    <CphDialog isOpen={isOpen} title="Upload Artifact">
+      <div className="space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Select File
+          </label>
+          <input
+            ref={fileInputRef}
+            type="file"
+            onChange={handleFileSelect}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            disabled={isUploading}
+          />
+          {selectedFile && (
+            <div className="mt-2 text-sm text-gray-600">
+              Selected: {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
             </div>
           )}
         </div>
-        
-        <div className="flex justify-end space-x-3 mt-6">
-          <button
-            onClick={handleClose}
-            disabled={isUploading}
-            className="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleUpload}
-            disabled={!selectedFile || isUploading}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
-          >
-            {isUploading ? 'Uploading...' : 'Upload'}
-          </button>
-        </div>
+
+        {importStatus && (
+          <div className="space-y-2">
+            <div className="text-sm font-medium text-gray-700">Upload Status:</div>
+            <div className="flex items-center space-x-2">
+              <div className="flex-1 bg-gray-200 rounded-full h-2">
+                <div
+                  className="bg-blue-600 h-2 rounded-full"
+                  style={{ width: `${importStatus.processingProgress || 0}%` }}
+                ></div>
+              </div>
+              <span className="text-xs text-gray-600">{importStatus.processingProgress || 0}%</span>
+            </div>
+            <div className="text-xs text-gray-600">
+              Status: <span className={`font-medium ${importStatus.status === 'COMPLETED' ? 'text-green-600' : importStatus.status === 'FAILED' ? 'text-red-600' : 'text-blue-600'}`}>{importStatus.status}</span>
+            </div>
+            {importStatus.error && (
+              <div className="text-xs text-red-600">
+                Error: {importStatus.error}
+              </div>
+            )}
+          </div>
+        )}
       </div>
-    </div>
+
+      <div className="flex justify-end space-x-3 mt-6">
+        <button
+          onClick={handleClose}
+          disabled={isUploading}
+          className="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors disabled:opacity-50"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={handleUpload}
+          disabled={!selectedFile || isUploading}
+          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+        >
+          {isUploading ? 'Uploading...' : 'Upload'}
+        </button>
+      </div>
+    </CphDialog>
   );
 }

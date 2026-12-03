@@ -6,6 +6,7 @@ import { useDocumentMetadata } from '../../hooks/useDocumentMetadata';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
 import { InlineEdit } from './InlineEdit';
 import { MetadataEditorModal } from './MetadataEditorModal';
+import { CphButton, CphDialog } from '@nickrobison/colophon';
 
 interface MetadataPanelProps {
   documentId: string;
@@ -208,31 +209,28 @@ export function MetadataPanel({ documentId }: MetadataPanelProps) {
         onSave={handleModalSave}
       />
 
-      {showWarning && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 max-w-md mx-auto">
-            <h3 className="text-lg font-semibold mb-4">Unsaved Changes</h3>
-            <p className="text-gray-600 mb-6">You have unsaved changes. Do you want to discard them?</p>
-            <div className="flex justify-end space-x-3">
-              <button
-                onClick={() => setShowWarning(false)}
-                className="px-4 py-2 text-gray-600 hover:text-gray-800"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  setShowWarning(false);
-                  setLocalFields(null);
-                }}
-                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
-              >
-                Discard Changes
-              </button>
-            </div>
-          </div>
+      <CphDialog
+        isOpen={showWarning}
+        title="Unsaved Changes"
+        description="You have unsaved changes. Do you want to discard them?"
+      >
+        <div className="flex justify-end space-x-3">
+          <CphButton variant="text" onClick={() => setShowWarning(false)}>
+            Cancel
+          </CphButton>
+          {/* Interim: colophon #210 will add a dedicated destructive variant. */}
+          <CphButton
+            variant="secondary"
+            className="text-cph-error"
+            onClick={() => {
+              setShowWarning(false);
+              setLocalFields(null);
+            }}
+          >
+            Discard Changes
+          </CphButton>
         </div>
-      )}
+      </CphDialog>
     </div>
   );
 }
