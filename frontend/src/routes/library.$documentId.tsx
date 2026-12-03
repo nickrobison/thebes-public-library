@@ -54,20 +54,20 @@ export default function LibraryDocumentRoute() {
   )
 
   if (document.isLoading) {
-    return <div className="p-6 text-sm text-slate-500">Loading document…</div>
+    return <div className="p-6 text-sm text-cph-ink-soft">Loading document…</div>
   }
 
   if (document.isError) {
     return (
       <div className="p-6">
-        <p className="text-sm text-red-600">Failed to load document: {document.error.message}</p>
+        <p className="text-sm text-cph-error">Failed to load document: {document.error.message}</p>
       </div>
     )
   }
 
   const doc = document.data
   if (!doc) {
-    return <div className="p-6 text-sm text-slate-500">Document not found.</div>
+    return <div className="p-6 text-sm text-cph-ink-soft">Document not found.</div>
   }
 
   const reader = preferredArtifact ? (
@@ -77,14 +77,14 @@ export default function LibraryDocumentRoute() {
       downloadFilename={preferredArtifact.originalFilename ?? 'document.pdf'}
     />
   ) : (
-    <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">
+    <div className="flex h-full items-center justify-center p-6 text-sm text-cph-ink-soft">
       This document has no artifacts yet.
     </div>
   )
 
   return (
-    <div className="h-[calc(100vh-57px)]" data-testid="document-workspace">
-      <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2">
+    <div className="tpl-workspace flex flex-col" data-testid="document-workspace">
+      <div className="flex items-center justify-between border-b border-cph-line bg-cph-paper-raised px-4 py-2">
         <h1 className="truncate text-base font-semibold" data-testid="document-title">
           {doc.title}
         </h1>
@@ -95,7 +95,7 @@ export default function LibraryDocumentRoute() {
         />
       </div>
 
-      <div className="h-[calc(100%-45px)]">
+      <div className="min-h-0 flex-1">
         <SplitPane
           leftPercent={leftPercent}
           onLeftPercentChange={(percent) =>
@@ -104,12 +104,12 @@ export default function LibraryDocumentRoute() {
           left={sidebar}
           right={
             <div className="flex h-full min-w-0">
-              <section className="min-w-0 flex-1 border-r border-slate-200 bg-slate-100">
+              <section className="min-w-0 flex-1 border-r border-cph-line bg-cph-paper-deep">
                 {reader}
               </section>
               <aside
                 data-testid="document-sidepanels"
-                className="w-[380px] shrink-0 space-y-4 overflow-y-auto bg-slate-50 p-4"
+                className="w-[380px] shrink-0 space-y-4 overflow-y-auto bg-cph-paper p-4"
               >
                 <MetadataPanel documentId={documentId} />
                 <ArtifactsPanel documentId={documentId} />
