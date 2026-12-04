@@ -8,11 +8,9 @@ import "react-pdf/dist/Page/TextLayer.css";
 
 import { usePDFReader } from "@/hooks/usePDFReader";
 import { ReaderToolbar } from "./ReaderToolbar";
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
-pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-  "pdfjs-dist/build/pdf.worker.min.mjs",
-  import.meta.url
-).toString();
+pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 interface PDFReaderProps {
   documentId: string;
