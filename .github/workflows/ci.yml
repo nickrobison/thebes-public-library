@@ -1,6 +1,9 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [master]
+  pull_request:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -118,7 +121,8 @@ jobs:
       - name: Set up GraalVM
         uses: graalvm/setup-graalvm@v1
         with:
-          version: '25'
+          version: 'mandrel-latest'
+          java-version: '25'
           distribution: 'mandrel'
       - name: Build and test
         run: ./mvnw -B clean verify -Pnative
