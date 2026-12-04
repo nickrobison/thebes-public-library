@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
+import type { ReactNode } from 'react'
 import { render, screen, waitFor, fireEvent } from '../../test/utils/render'
 import { server } from '../../test/setup'
 import { http, HttpResponse } from 'msw'
@@ -6,7 +7,7 @@ import { http, HttpResponse } from 'msw'
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
   const React = await import('react')
-  const Link = ({ children, ...props }: Record<string, unknown>) =>
+  const Link = ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
     React.createElement('a', props, children)
   return {
     ...actual,
@@ -47,7 +48,6 @@ vi.mock('../components/workspace/SplitPane', () => ({
 }))
 import { DocumentActions } from '../components/workspace/DocumentActions'
 
-// @ts-expect-error - React is a type-only import inside vi.mock factory scope
 import React from 'react'
 
 import LibraryDocumentRoute from './library.$documentId'
