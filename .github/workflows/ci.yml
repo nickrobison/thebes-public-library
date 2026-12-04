@@ -95,7 +95,7 @@ jobs:
           JAR="$(find . -name quarkus-run.jar | head -n 1)"
           if [ -z "$JAR" ]; then echo "quarkus-run.jar not found"; exit 1; fi
           echo "Starting $JAR"
-          setsid nohup java -jar "$JAR" > server.log 2>&1 < /dev/null &
+          setsid nohup java -Dquarkus.datasource.jdbc.url=jdbc:postgresql://localhost:5432/thebes -jar "$JAR" > server.log 2>&1 < /dev/null &
           for i in $(seq 1 60); do
             if curl -sf http://localhost:8080/health > /dev/null; then
               echo "Server healthy"
@@ -116,7 +116,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Set up GraalVM
-        uses: graalvm/setup-garblvm@v1
+        uses: graalvm/setup-graalvm@v1
         with:
           version: '25'
           distribution: 'mandrel'
