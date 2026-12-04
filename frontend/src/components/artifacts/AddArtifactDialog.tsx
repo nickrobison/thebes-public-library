@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { CphDialog } from '@nickrobison/colophon';
+import { useQueryClient } from '@tanstack/react-query';
+import { CphButton, CphDialog, CphMeter, CphProcessingBadge, CphUploadZone } from '@nickrobison/colophon';
 import { useImportPolling } from '../../hooks/useArtifacts';
 
 interface AddArtifactDialogProps {
@@ -13,32 +14,47 @@ interface AddArtifactDialogProps {
 }
 
 export function AddArtifactDialog({ isOpen, onClose, onUpload, documentId }: AddArtifactDialogProps) {
+  const queryClient = useQueryClient();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadId, setUploadId] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  
-  const { data: importStatus } = useImportPolling(uploadId || '', (status) => {
-    if (status.status === 'COMPLETED') {
-      toast.success('Artifact uploaded successfully');
-      onClose();
-      // Refresh the artifacts list
-      setTimeout(() => {
-        window.location.reload();
-      }, 1000);
-    } else if (status.status === 'FAILED') {
-      toast.error(`Upload failed: ${status.error || 'Unknown error'}`);
+  const [progress, setProgress] = useState<number>(0);
+
+  // The dialog component stays mounted across open/close (only CphDialog's
+  // children unmount), so reset the upload session whenever it closes. The
+  // COMPLETED path calls onClose() directly, which would otherwise leave the
+  // previous job's status on screen when reopened.
+  useEffect(() => {
+    if (!isOpen) {
+      setSelectedFile(null);
+      setUploadId(null);
+      setProgress(0);
       setIsUploading(false);
     }
+  }, [isOpen]);
+
+  const { data: importStatus } = useImportPolling(uploadId || '', (status) => {
+    if (status.status === 'COMPLETED') {
+      setIsUploading(false);
+      setProgress(100);
+      toast.success('Artifact uploaded successfully');
+      // Refresh the artifacts list so the new file shows up; the panel's
+      // artifacts query owns this data.
+      void queryClient.invalidateQueries({ queryKey: ['artifacts', documentId] });
+      onClose();
+    } else if (status.status === 'FAILED') {
+      setIsUploading(false);
+      toast.error(`Upload failed: ${status.error || 'Unknown error'}`);
+    }
   });
-  
-  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+
+  const handleFileSelect = (files: File[]) => {
+    const file = files[0];
     if (file) {
       setSelectedFile(file);
     }
   };
-  
+
   const handleUpload = async () => {
     if (!selectedFile) {
       toast.error('Please select a file');
@@ -46,6 +62,7 @@ export function AddArtifactDialog({ isOpen, onClose, onUpload, documentId }: Add
     }
 
     setIsUploading(true);
+    setProgress(0);
     try {
       const result = await onUpload(selectedFile);
       setUploadId(result.jobId);
@@ -54,56 +71,60 @@ export function AddArtifactDialog({ isOpen, onClose, onUpload, documentId }: Add
       setIsUploading(false);
     }
   };
-  
+
   const handleClose = () => {
     if (!isUploading) {
       onClose();
       setSelectedFile(null);
       setUploadId(null);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      setProgress(0);
     }
   };
-  
+
   return (
-    <CphDialog isOpen={isOpen} title="Upload Artifact">
+    <CphDialog
+      isOpen={isOpen}
+      onOpenChange={(open) => {
+        if (!open) handleClose();
+      }}
+      title="Upload Artifact"
+    >
       <div className="space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Select File
-          </label>
-          <input
-            ref={fileInputRef}
-            type="file"
-            onChange={handleFileSelect}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            disabled={isUploading}
-          />
-          {selectedFile && (
-            <div className="mt-2 text-sm text-gray-600">
-              Selected: {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
-            </div>
-          )}
-        </div>
+        <CphUploadZone
+          label="Select File"
+          accept={['.pdf']}
+          hints={["Drop a PDF here or click Select File."]}
+          isUploading={isUploading}
+          progress={progress}
+          onSelect={handleFileSelect}
+        />
+        {selectedFile && !isUploading && (
+          <div className="text-sm text-cph-ink-soft">
+            Selected: {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
+          </div>
+        )}
 
         {importStatus && (
           <div className="space-y-2">
-            <div className="text-sm font-medium text-gray-700">Upload Status:</div>
-            <div className="flex items-center space-x-2">
-              <div className="flex-1 bg-gray-200 rounded-full h-2">
-                <div
-                  className="bg-blue-600 h-2 rounded-full"
-                  style={{ width: `${importStatus.processingProgress || 0}%` }}
-                ></div>
-              </div>
-              <span className="text-xs text-gray-600">{importStatus.processingProgress || 0}%</span>
+            <div className="text-sm font-medium text-cph-ink">Upload Status:</div>
+            <div className="flex items-center gap-2">
+              <CphMeter
+                value={importStatus.processingProgress ?? 0}
+                max={100}
+                compact
+                ariaLabel="Upload progress"
+              />
+              <span className="text-xs text-cph-ink-soft">
+                {importStatus.processingProgress ?? 0}%
+              </span>
             </div>
-            <div className="text-xs text-gray-600">
-              Status: <span className={`font-medium ${importStatus.status === 'COMPLETED' ? 'text-green-600' : importStatus.status === 'FAILED' ? 'text-red-600' : 'text-blue-600'}`}>{importStatus.status}</span>
-            </div>
+            <CphProcessingBadge
+              status={importStatus.status === 'COMPLETED' ? 'available' : importStatus.status === 'FAILED' ? 'failed' : 'pending'}
+              label={importStatus.status}
+              message={importStatus.status === 'FAILED' ? importStatus.error : undefined}
+            />
             {importStatus.error && (
-              <div className="text-xs text-red-600">
+              <div className="text-xs text-cph-error">
                 Error: {importStatus.error}
               </div>
             )}
@@ -111,21 +132,16 @@ export function AddArtifactDialog({ isOpen, onClose, onUpload, documentId }: Add
         )}
       </div>
 
-      <div className="flex justify-end space-x-3 mt-6">
-        <button
-          onClick={handleClose}
-          disabled={isUploading}
-          className="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors disabled:opacity-50"
-        >
+      <div className="flex justify-end gap-3 mt-6">
+        <CphButton variant="secondary" onClick={handleClose} isDisabled={isUploading}>
           Cancel
-        </button>
-        <button
+        </CphButton>
+        <CphButton
           onClick={handleUpload}
-          disabled={!selectedFile || isUploading}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+          isDisabled={!selectedFile || isUploading}
         >
           {isUploading ? 'Uploading...' : 'Upload'}
-        </button>
+        </CphButton>
       </div>
     </CphDialog>
   );

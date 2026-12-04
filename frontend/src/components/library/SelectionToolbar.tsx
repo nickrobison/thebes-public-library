@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from 'lucide-react';
+import { CphButton, CphPanel } from '@nickrobison/colophon';
 
 interface SelectionToolbarProps {
   selectedCount: number;
@@ -16,53 +17,34 @@ export function SelectionToolbar({ selectedCount, onClear }: SelectionToolbarPro
   if (selectedCount === 0) return null;
 
   return (
-    <div
-      data-testid="selection-toolbar"
-      className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2"
-    >
-      <span
-        data-testid="selection-count"
-        className="rounded-full bg-slate-900 px-3 py-1 text-sm font-medium text-white"
+    <div data-testid="selection-toolbar">
+      <CphPanel
+        heading={<span data-testid="selection-count">{selectedCount} selected</span>}
       >
-        {selectedCount} selected
-      </span>
+        <div className="flex flex-wrap items-center gap-cph-2">
+          <span className="text-xs text-cph-ink-faint">Bulk actions arrive in Phase 4:</span>
 
-      <span className="text-xs text-slate-400">Bulk actions arrive in Phase 4:</span>
+          <CphButton variant="secondary" isDisabled className="cursor-not-allowed">
+            Add to collection
+          </CphButton>
+          <CphButton variant="secondary" isDisabled className="cursor-not-allowed">
+            Tag
+          </CphButton>
+          <CphButton variant="secondary" isDisabled className="cursor-not-allowed">
+            Export
+          </CphButton>
 
-      <button
-        type="button"
-        disabled
-        title="Available in Phase 4"
-        className="cursor-not-allowed rounded border border-slate-200 bg-slate-100 px-3 py-1 text-sm text-slate-400"
-      >
-        Add to collection
-      </button>
-      <button
-        type="button"
-        disabled
-        title="Available in Phase 4"
-        className="cursor-not-allowed rounded border border-slate-200 bg-slate-100 px-3 py-1 text-sm text-slate-400"
-      >
-        Tag
-      </button>
-      <button
-        type="button"
-        disabled
-        title="Available in Phase 4"
-        className="cursor-not-allowed rounded border border-slate-200 bg-slate-100 px-3 py-1 text-sm text-slate-400"
-      >
-        Export
-      </button>
-
-      <button
-        type="button"
-        aria-label="Clear selection"
-        data-testid="selection-clear"
-        onClick={onClear}
-        className="ml-auto rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-      >
-        <X className="h-4 w-4" />
-      </button>
+          <CphButton
+            variant="icon"
+            aria-label="Clear selection"
+            data-testid="selection-clear"
+            onClick={onClear}
+            className="ml-auto"
+          >
+            <X aria-hidden="true" />
+          </CphButton>
+        </div>
+      </CphPanel>
     </div>
   );
 }

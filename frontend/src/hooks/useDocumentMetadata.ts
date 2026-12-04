@@ -54,8 +54,9 @@ const updateDocumentMetadata = async (
   data: Partial<BibliographicFields>,
   currentVersion: number
 ): Promise<DocumentMetadataResponse> => {
-  // Backend uses `publicationYear`; the UI models it as `pubYear`.
-  const { pubYear, ...rest } = data;
+  // `version` only feeds the If-Match header below; don't echo it in the body.
+  // The backend uses `publicationYear`; the UI models it as `pubYear`.
+  const { pubYear, version: _version, ...rest } = data;
   const payload = {
     ...rest,
     ...(pubYear !== undefined ? { publicationYear: pubYear === '' ? null : Number(pubYear) } : {}),
@@ -109,9 +110,15 @@ export function useDocumentMetadata(documentId: string) {
     document: query.data,
     isLoading: query.isLoading,
     error: query.error,
-    mutate: (data: Partial<BibliographicFields>) => {
-      if (!query.data) return;
-      mutation.mutate({
+    /**
+     * Saves the fields and resolves once the server accepted them. Rejects on
+     * 409/500 so the caller can keep the form dirty and offer a retry.
+     */
+    mutate: async (data: Partial<BibliographicFields>): Promise<void> => {
+      if (!query.data) {
+        throw new Error('No document metadata loaded');
+      }
+      await mutation.mutateAsync({
         data,
         currentVersion: query.data.version ?? 0
       });

@@ -155,7 +155,8 @@ describe('AddArtifactDialog', () => {
     await user.upload(fileInput, file)
     await user.click(screen.getByRole('button', { name: 'Upload' }))
 
-    await waitFor(() => expect(screen.getByText('PENDING')).toHaveClass('text-blue-600'))
+    await waitFor(() => expect(screen.getByText('PENDING')).toBeInTheDocument())
+    expect(screen.getByText('PENDING').closest('.cph-processing-badge--pending')).not.toBeNull()
   })
 
   it('confirms a completed upload and closes the dialog', async () => {

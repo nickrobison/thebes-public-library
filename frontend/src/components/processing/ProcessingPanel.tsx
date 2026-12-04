@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { toast } from 'sonner';
+import { CphBadge, type CphBadgeTone } from '@nickrobison/colophon';
 import type { ProcessingHistoryItem } from '../../types/document';
 
 type WorkflowStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';
@@ -48,24 +49,24 @@ export function ProcessingPanel({ documentId }: ProcessingPanelProps) {
     }
   };
 
-  const STATUS_BADGES: Record<WorkflowStatus, { className: string; label: string }> = {
-    PENDING: { className: 'bg-yellow-100 text-yellow-800', label: 'Pending' },
-    RUNNING: { className: 'bg-blue-100 text-blue-800', label: 'Running' },
-    COMPLETED: { className: 'bg-green-100 text-green-800', label: 'Completed' },
-    FAILED: { className: 'bg-red-100 text-red-800', label: 'Failed' },
+  const STATUS_LABELS: Record<WorkflowStatus, string> = {
+    PENDING: 'Pending',
+    RUNNING: 'Running',
+    COMPLETED: 'Completed',
+    FAILED: 'Failed',
+  };
+
+  const STATUS_BADGE_TONES: Record<WorkflowStatus, CphBadgeTone> = {
+    PENDING: 'neutral',
+    RUNNING: 'orange',
+    COMPLETED: 'sage',
+    FAILED: 'error',
   };
 
   const getStatusBadge = (status: string) => {
     // Fall back to a neutral badge for unexpected values rather than throwing.
-    const config = STATUS_BADGES[status as WorkflowStatus] ?? {
-      className: 'bg-gray-100 text-gray-800',
-      label: status,
-    };
-    return (
-      <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${config.className}`}>
-        {config.label}
-      </span>
-    );
+    const tone = STATUS_BADGE_TONES[status as WorkflowStatus] ?? 'neutral';
+    return <CphBadge tone={tone}>{STATUS_LABELS[status as WorkflowStatus] ?? status}</CphBadge>;
   };
 
   const formatDate = (dateString: string) => {
@@ -76,10 +77,12 @@ export function ProcessingPanel({ documentId }: ProcessingPanelProps) {
     <div
       data-testid="processing-panel"
       data-expanded={isExpanded}
-      className="bg-white rounded-lg shadow-sm border border-gray-200"
+      className="rounded-lg border border-cph-line bg-cph-paper shadow-sm"
     >
+      {/* Interim: the accordion stays hand-rolled (click header to expand/collapse)
+          until colophon #213 (CphDisclosure) lands. */}
       <div
-        className="p-4 cursor-pointer hover:bg-gray-50 transition-colors"
+        className="cursor-pointer p-4 transition-colors hover:bg-cph-paper-deep"
         onClick={() => {
           if (!isExpanded) fetchProcessingHistory();
           setIsExpanded(!isExpanded);
@@ -88,14 +91,14 @@ export function ProcessingPanel({ documentId }: ProcessingPanelProps) {
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <span className="text-lg">📊</span>
-            <h3 className="text-lg font-medium text-gray-900">Processing History</h3>
+            <h3 className="text-lg font-medium text-cph-ink">Processing History</h3>
             {processingHistory.length > 0 && (
-              <span className="text-sm text-gray-500">({processingHistory.length} runs)</span>
+              <span className="text-sm text-cph-ink-soft">({processingHistory.length} runs)</span>
             )}
           </div>
           <div className="flex items-center space-x-2">
             {isLoading && (
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-cph-accent"></div>
             )}
             <button
               onClick={(e) => {
@@ -103,7 +106,7 @@ export function ProcessingPanel({ documentId }: ProcessingPanelProps) {
                 if (!isExpanded) fetchProcessingHistory();
                 setIsExpanded(!isExpanded);
               }}
-              className="p-1 hover:bg-gray-200 rounded transition-colors"
+              className="p-1 hover:bg-cph-paper-deep rounded transition-colors"
             >
               <svg
                 className={`w-5 h-5 transform transition-transform ${isExpanded ? 'rotate-180' : ''}`}
@@ -119,76 +122,80 @@ export function ProcessingPanel({ documentId }: ProcessingPanelProps) {
       </div>
 
       {isExpanded && (
-        <div className="border-t border-gray-200 p-4 bg-gray-50">
+        <div className="border-t border-cph-line p-4 bg-cph-paper-deep">
           {processingHistory.length === 0 ? (
-            <div className="text-center py-8 text-gray-500">
+            <div className="py-8 text-center text-cph-ink-soft">
               <p>No processing history available</p>
             </div>
           ) : (
             <div className="space-y-4">
               {processingHistory.map((run) => (
-                <div key={run.id} className="bg-white rounded-lg border border-gray-200 p-4">
-                  <div className="flex items-center justify-between mb-3">
+                <div key={run.id} className="rounded-lg border border-cph-line bg-cph-paper p-4">
+                  <div className="mb-3 flex items-center justify-between">
                     <div className="flex items-center space-x-3">
-                      <span className="font-medium text-gray-900">{run.type}</span>
+                      <span className="font-medium text-cph-ink">{run.type}</span>
                       {getStatusBadge(run.status)}
-                      <span className="text-sm text-gray-500">Retry: {run.retryCount}</span>
+                      <span className="text-sm text-cph-ink-soft">Retry: {run.retryCount}</span>
                     </div>
-                    <div className="text-sm text-gray-500">
+                    <div className="text-sm text-cph-ink-soft">
                       Submitted: {formatDate(run.submittedAt)}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
+                  <div className="mb-3 grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
-                      <span className="text-sm font-medium text-gray-700">Current Stage:</span>
-                      <p className="text-sm text-gray-600">{run.currentStage}</p>
+                      <span className="text-sm font-medium text-cph-ink-soft">Current Stage:</span>
+                      <p className="text-sm text-cph-ink">{run.currentStage}</p>
                     </div>
                     {run.completedAt && (
                       <div>
-                        <span className="text-sm font-medium text-gray-700">Completed:</span>
-                        <p className="text-sm text-gray-600">{formatDate(run.completedAt)}</p>
+                        <span className="text-sm font-medium text-cph-ink-soft">Completed:</span>
+                        <p className="text-sm text-cph-ink">{formatDate(run.completedAt)}</p>
                       </div>
                     )}
                     {run.failureReason && (
                       <div className="md:col-span-2">
-                        <span className="text-sm font-medium text-red-700">Failure Reason:</span>
-                        <p className="text-sm text-red-600">{run.failureReason}</p>
+                        <span className="text-sm font-medium text-cph-error">Failure Reason:</span>
+                        <p className="text-sm text-cph-error">{run.failureReason}</p>
                       </div>
                     )}
                   </div>
 
                   {run.stages && run.stages.length > 0 && (
                     <div>
-                      <span className="text-sm font-medium text-gray-700">Stages:</span>
+                      <span className="text-sm font-medium text-cph-ink-soft">Stages:</span>
                       <div className="mt-2 space-y-2">
                         {run.stages.map((stage, index) => (
-                          <div key={index} className="flex items-center space-x-3 p-2 bg-gray-50 rounded">
-                            <span className="text-sm font-medium w-24">{stage.name}</span>
+                          <div key={index} className="flex items-center space-x-3 rounded bg-cph-paper-deep p-2">
+                            <span className="w-24 text-sm font-medium text-cph-ink">{stage.name}</span>
                             <div className="flex items-center space-x-2">
-                              <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full
-                                ${stage.status === 'COMPLETED' ? 'bg-green-100 text-green-800' :
-                                  stage.status === 'RUNNING' ? 'bg-blue-100 text-blue-800' :
-                                  stage.status === 'FAILED' ? 'bg-red-100 text-red-800' :
-                                  'bg-gray-100 text-gray-800'}
-                              }`}
+                              <CphBadge
+                                tone={
+                                  stage.status === 'COMPLETED'
+                                    ? 'sage'
+                                    : stage.status === 'RUNNING'
+                                      ? 'orange'
+                                      : stage.status === 'FAILED'
+                                        ? 'error'
+                                        : 'neutral'
+                                }
                               >
                                 {stage.status}
-                              </span>
+                              </CphBadge>
                               {stage.startTime && (
-                                <span className="text-xs text-gray-500">
+                                <span className="text-xs text-cph-ink-soft">
                                   Started: {formatDate(stage.startTime)}
                                 </span>
                               )}
                               {stage.endTime && (
-                                <span className="text-xs text-gray-500">
+                                <span className="text-xs text-cph-ink-soft">
                                   Ended: {formatDate(stage.endTime)}
                                 </span>
                               )}
                             </div>
                             {stage.error && (
                               <div className="ml-auto">
-                                <span className="text-xs text-red-600">Error: {stage.error}</span>
+                                <span className="text-xs text-cph-error">Error: {stage.error}</span>
                               </div>
                             )}
                           </div>
