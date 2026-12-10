@@ -6,7 +6,7 @@ import LibraryDocumentRoute from './library.$documentId'
 const rootRoute = createRootRoute({
   component: Root,
   errorComponent: ({ error }) => (
-    <div className="p-6 text-red-700">
+    <div className="p-6 text-cph-error">
       <h1 className="text-lg font-semibold">Something went wrong</h1>
       <pre className="mt-2 whitespace-pre-wrap text-sm">{String(error)}</pre>
     </div>

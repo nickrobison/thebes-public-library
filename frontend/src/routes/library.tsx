@@ -1,7 +1,7 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { FileUp, LayoutGrid, Rows } from 'lucide-react'
-import { CphButton, CphDialog } from '@nickrobison/colophon'
+import { FileUp } from 'lucide-react'
+import { CphButton, CphDialog, CphToggleButtonGroup } from '@nickrobison/colophon'
 import { CphSelect } from '@nickrobison/colophon-forms'
 import { LibraryTable } from '../components/library/LibraryTable'
 import { LibraryCards } from '../components/library/LibraryCards'
@@ -38,6 +38,51 @@ export function validateLibrarySearch(search: Record<string, unknown>): LibraryS
   const sortField = SORT_FIELD_VALUES.includes(requested) ? requested : 'title'
   const sortDir = search.sortDir === 'desc' ? 'desc' : 'asc'
   return { view, sortField, sortDir }
+}
+
+/**
+ * Table/Card view toggle built on the colophon `CphToggleButtonGroup`
+ * (single-select group semantics). The group does not forward arbitrary
+ * attributes to its toggle buttons, so the legacy `view-table`/`view-card`
+ * testids the e2e suite addresses them by are stamped onto the rendered
+ * buttons once mounted.
+ *
+ * TODO(colophon #222): CphToggleButtonGroup should forward `data-*` attributes
+ * (or a per-option test id) to its options. Drop this DOM stamping once it
+ * does.
+ */
+function ViewToggle({
+  value,
+  onChange,
+}: {
+  value: 'table' | 'card'
+  onChange: (view: 'table' | 'card') => void
+}) {
+  const groupRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const radios = groupRef.current?.querySelectorAll<HTMLElement>('[role="radio"]')
+    radios?.[0]?.setAttribute('data-testid', 'view-table')
+    radios?.[1]?.setAttribute('data-testid', 'view-card')
+  }, [value])
+
+  const optionClassName =
+    'rounded px-2 py-1 text-sm text-cph-ink-soft data-[selected]:bg-cph-accent-soft data-[selected]:text-cph-accent-dark'
+
+  return (
+    <div ref={groupRef}>
+      <CphToggleButtonGroup
+        label="Library view"
+        value={value}
+        onChange={onChange}
+        options={[
+          { value: 'table', label: 'Table', className: optionClassName },
+          { value: 'card', label: 'Card', className: optionClassName },
+        ]}
+        className="flex gap-1 rounded-md border border-cph-line bg-cph-paper p-0.5"
+      />
+    </div>
+  )
 }
 
 export default function LibraryRoute() {
@@ -108,28 +153,7 @@ export default function LibraryRoute() {
             />
           </div>
 
-          <div className="flex rounded-md border border-cph-line bg-cph-paper p-0.5">
-            <CphButton
-              variant={view === 'table' ? 'primary' : 'text'}
-              className="h-9 px-3 text-xs"
-              aria-label="Table view"
-              data-testid="view-table"
-              onClick={() => setSearch({ view: 'table' })}
-            >
-              <Rows className="h-4 w-4" />
-              Table
-            </CphButton>
-            <CphButton
-              variant={view === 'card' ? 'primary' : 'text'}
-              className="h-9 px-3 text-xs"
-              aria-label="Card view"
-              data-testid="view-card"
-              onClick={() => setSearch({ view: 'card' })}
-            >
-              <LayoutGrid className="h-4 w-4" />
-              Card
-            </CphButton>
-          </div>
+          <ViewToggle value={view} onChange={(next) => setSearch({ view: next })} />
 
           <CphButton data-testid="open-import" onClick={() => setImportOpen(true)}>
             <FileUp className="mr-2 h-4 w-4" />
@@ -148,7 +172,7 @@ export default function LibraryRoute() {
       )}
 
       {isError ? (
-        <p className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <p className="rounded-md border border-cph-error bg-cph-error-soft p-4 text-sm text-cph-error">
           Failed to load the library: {error.message}
         </p>
       ) : view === 'table' ? (

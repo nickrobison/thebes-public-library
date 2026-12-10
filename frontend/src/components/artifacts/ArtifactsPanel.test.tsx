@@ -111,7 +111,9 @@ describe('ArtifactsPanel', () => {
     expect(screen.getByText('extra.pdf')).toBeInTheDocument()
     expect(screen.getByText('COMPLETED')).toBeInTheDocument()
     expect(screen.getByText('PROCESSING')).toBeInTheDocument()
-    expect(screen.getByText('42%')).toBeInTheDocument()
+    expect(screen.getByText('PROCESSING')).toBeInTheDocument()
+    const progressMeter = screen.getByRole('meter', { name: 'Processing progress for extra.pdf' })
+    expect(progressMeter).toHaveAttribute('aria-valuenow', '42')
   })
 
   it('shows the selection toolbar and bulk actions when an artifact is selected', async () => {
@@ -174,7 +176,7 @@ describe('ArtifactsPanel', () => {
 
     const findSize = (prefix: string) =>
       screen.getByText((_, element) =>
-        element?.classList.contains('mt-1') === true &&
+        element?.classList.contains("text-cph-ink-soft") === true &&
         (element?.textContent ?? '').startsWith(`${prefix} •`),
       )
 
@@ -196,8 +198,9 @@ describe('ArtifactsPanel', () => {
     render(<ArtifactsPanel documentId="doc-1" />)
 
     await waitFor(() => expect(screen.getByText('FAILED')).toBeInTheDocument())
-    expect(screen.getByText('FAILED')).toHaveClass('text-red-600')
-    expect(screen.getByText('ARCHIVED')).toHaveClass('text-gray-600')
+    expect(screen.getByText('FAILED')).toBeInTheDocument()
+    expect(screen.getByText('FAILED').closest('.cph-processing-badge--failed')).not.toBeNull()
+    expect(screen.getByText('ARCHIVED').closest('.cph-processing-badge--pending')).not.toBeNull()
   })
 
   it('runs a bulk action over multiple selected artifacts', async () => {

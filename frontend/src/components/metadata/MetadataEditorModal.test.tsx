@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '../../../test/utils/render'
+import { render, screen, fireEvent, waitFor, within } from '../../../test/utils/render'
 import { MetadataEditorModal, type BibliographicFields } from './MetadataEditorModal'
 
 const initialData: BibliographicFields = {
@@ -59,32 +59,34 @@ describe('MetadataEditorModal', () => {
     expect(onSave).not.toHaveBeenCalled()
   })
 
-  it('closes without saving after confirming the unsaved-changes prompt', () => {
+  it('closes without saving after confirming the unsaved-changes prompt', async () => {
     const onClose = vi.fn()
     const onSave = vi.fn()
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<MetadataEditorModal isOpen onClose={onClose} initialData={initialData} onSave={onSave} />)
 
     fireEvent.change(screen.getByDisplayValue('Old Title'), { target: { value: 'New Title' } })
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
-    expect(confirmSpy).toHaveBeenCalledWith('You have unsaved changes. Are you sure you want to close?')
-    expect(onClose).toHaveBeenCalledTimes(1)
+    const dialog = await screen.findByRole('dialog', { name: 'Unsaved Changes' })
+    expect(dialog).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard Changes' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(onSave).not.toHaveBeenCalled()
-    confirmSpy.mockRestore()
   })
 
-  it('stays open when the unsaved-changes prompt is dismissed', () => {
+  it('stays open when the unsaved-changes prompt is dismissed', async () => {
     const onClose = vi.fn()
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<MetadataEditorModal isOpen onClose={onClose} initialData={initialData} onSave={vi.fn()} />)
 
     fireEvent.change(screen.getByDisplayValue('Old Title'), { target: { value: 'New Title' } })
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
-    expect(confirmSpy).toHaveBeenCalled()
+    const dialog = await screen.findByRole('dialog', { name: 'Unsaved Changes' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByText('Edit Bibliographic Metadata')).toBeInTheDocument()
-    confirmSpy.mockRestore()
   })
 })
