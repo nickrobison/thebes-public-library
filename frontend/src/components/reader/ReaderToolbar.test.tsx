@@ -1,152 +1,170 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '../../../test/utils/render'
-import { ReaderToolbar } from './ReaderToolbar'
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, fireEvent } from "../../../test/utils/render";
+import { ReaderToolbar, type ReaderToolbarProps } from "./ReaderToolbar";
 
-function renderToolbar(overrides: Partial<Parameters<typeof ReaderToolbar>[0]> = {}) {
-  const props: Parameters<typeof ReaderToolbar>[0] = {
-    pageNumber: 1,
-    numPages: 10,
-    scale: 1,
-    rotation: 0,
-    viewMode: 'width',
-    searchTerm: '',
+function renderToolbar(overrides: Partial<ReaderToolbarProps> = {}) {
+  const props: ReaderToolbarProps = {
+    page: 1,
+    pageCount: 10,
     onPageChange: vi.fn(),
-    onNext: vi.fn(),
-    onPrevious: vi.fn(),
+    zoom: 1,
     onZoomIn: vi.fn(),
     onZoomOut: vi.fn(),
-    onRotate: vi.fn(),
+    canZoomIn: true,
+    canZoomOut: true,
+    viewMode: "width",
     onViewModeChange: vi.fn(),
-    onSearchChange: vi.fn(),
-    onFullscreen: vi.fn(),
-    downloadUrl: '/api/v1/artifacts/art-1/content',
-    downloadFilename: 'doc.pdf',
+    downloadUrl: "/api/v1/artifacts/art-1/content",
+    downloadFilename: "doc.pdf",
     ...overrides,
-  }
-  const utils = render(<ReaderToolbar {...props} />)
-  return { ...utils, props }
+  };
+  const utils = render(<ReaderToolbar {...props} />);
+  return { ...utils, props };
 }
 
-describe('ReaderToolbar', () => {
-  it('renders the toolbar with zoom level and page total', () => {
-    renderToolbar({ pageNumber: 2, numPages: 10, scale: 1.5 })
+describe("ReaderToolbar", () => {
+  it("renders the toolbar with zoom level and page total", () => {
+    renderToolbar({ page: 2, pageCount: 10, zoom: 1.5 });
 
-    expect(screen.getByRole('toolbar', { name: 'PDF reader controls' })).toBeInTheDocument()
-    expect(screen.getByTestId('reader-zoom-level')).toHaveTextContent('150%')
-    expect(screen.getByTestId('reader-page-total')).toHaveTextContent('of 10')
-    expect(screen.getByTestId('reader-page-input')).toHaveValue(2)
-  })
+    expect(screen.getByRole("toolbar", { name: "PDF reader controls" })).toBeInTheDocument();
+    expect(screen.getByTestId("reader-zoom-level")).toHaveTextContent("150%");
+    expect(screen.getByTestId("reader-page-total")).toHaveTextContent("of 10");
+    expect(screen.getByTestId("reader-page-input")).toHaveValue(2);
+  });
 
-  it('disables previous on the first page and next on the last page', () => {
-    renderToolbar({ pageNumber: 1, numPages: 10 })
+  it("shows '?' for the total until the page count is known", () => {
+    renderToolbar({ pageCount: 0 });
 
-    expect(screen.getByTestId('reader-prev')).toBeDisabled()
-    expect(screen.getByTestId('reader-next')).toBeEnabled()
-  })
+    expect(screen.getByTestId("reader-page-total")).toHaveTextContent("of ?");
+  });
 
-  it('disables next on the last page', () => {
-    renderToolbar({ pageNumber: 10, numPages: 10 })
+  it("disables previous on the first page and next on the last page", () => {
+    renderToolbar({ page: 1, pageCount: 10 });
+    expect(screen.getByTestId("reader-prev")).toBeDisabled();
+    expect(screen.getByTestId("reader-next")).toBeEnabled();
+  });
 
-    expect(screen.getByTestId('reader-next')).toBeDisabled()
-  })
+  it("disables next on the last page", () => {
+    renderToolbar({ page: 10, pageCount: 10 });
+    expect(screen.getByTestId("reader-next")).toBeDisabled();
+  });
 
-  it('invokes page navigation callbacks from the page controls', () => {
-    const onPageChange = vi.fn()
-    const onNext = vi.fn()
-    renderToolbar({ pageNumber: 1, numPages: 10, onPageChange, onNext })
+  it("steps the page through the controlled page state", () => {
+    const onPageChange = vi.fn();
+    renderToolbar({ page: 4, pageCount: 10, onPageChange });
 
-    fireEvent.click(screen.getByTestId('reader-next'))
-    expect(onNext).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId("reader-next"));
+    expect(onPageChange).toHaveBeenLastCalledWith(5);
 
-    fireEvent.change(screen.getByTestId('reader-page-input'), { target: { value: '5' } })
-    expect(onPageChange).toHaveBeenCalledWith(5)
+    fireEvent.click(screen.getByTestId("reader-prev"));
+    expect(onPageChange).toHaveBeenLastCalledWith(3);
+  });
 
-    fireEvent.keyDown(screen.getByTestId('reader-page-input'), { key: 'Enter' })
-    expect(onPageChange).toHaveBeenCalledWith(5)
-  })
+  it("jumps to a typed page number", () => {
+    const onPageChange = vi.fn();
+    renderToolbar({ page: 1, pageCount: 10, onPageChange });
 
-  it('ignores invalid page input values', () => {
-    const onPageChange = vi.fn()
-    renderToolbar({ pageNumber: 1, numPages: 10, onPageChange })
+    fireEvent.change(screen.getByTestId("reader-page-input"), { target: { value: "5" } });
+    expect(onPageChange).toHaveBeenCalledWith(5);
+  });
 
-    fireEvent.change(screen.getByTestId('reader-page-input'), { target: { value: '0' } })
-    expect(onPageChange).not.toHaveBeenCalled()
+  it("submits the current page on Enter", () => {
+    const onPageChange = vi.fn();
+    renderToolbar({ page: 3, pageCount: 10, onPageChange });
 
-    fireEvent.change(screen.getByTestId('reader-page-input'), { target: { value: '99' } })
-    expect(onPageChange).not.toHaveBeenCalled()
-  })
+    fireEvent.keyDown(screen.getByTestId("reader-page-input"), { key: "Enter" });
+    expect(onPageChange).toHaveBeenCalledWith(3);
+  });
 
-  it('invokes zoom, fit, search, rotate and fullscreen callbacks', () => {
-    const onZoomIn = vi.fn()
-    const onZoomOut = vi.fn()
-    const onViewModeChange = vi.fn()
-    const onSearchChange = vi.fn()
-    const onRotate = vi.fn()
-    const onFullscreen = vi.fn()
+  it("ignores invalid page input values", () => {
+    const onPageChange = vi.fn();
+    renderToolbar({ page: 1, pageCount: 10, onPageChange });
+
+    fireEvent.change(screen.getByTestId("reader-page-input"), { target: { value: "0" } });
+    expect(onPageChange).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByTestId("reader-page-input"), { target: { value: "99" } });
+    expect(onPageChange).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByTestId("reader-page-input"), { target: { value: "" } });
+    expect(onPageChange).not.toHaveBeenCalled();
+  });
+
+  it("invokes zoom and fit callbacks", () => {
+    const onZoomIn = vi.fn();
+    const onZoomOut = vi.fn();
+    const onViewModeChange = vi.fn();
+    renderToolbar({ onZoomIn, onZoomOut, onViewModeChange });
+
+    fireEvent.click(screen.getByTestId("reader-zoom-in"));
+    expect(onZoomIn).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("reader-zoom-out"));
+    expect(onZoomOut).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("reader-fit-width"));
+    expect(onViewModeChange).toHaveBeenLastCalledWith("width");
+
+    fireEvent.click(screen.getByTestId("reader-fit-page"));
+    expect(onViewModeChange).toHaveBeenLastCalledWith("page");
+  });
+
+  it("disables zoom buttons at the viewer's bounds", () => {
+    renderToolbar({ canZoomIn: false, canZoomOut: false });
+
+    expect(screen.getByTestId("reader-zoom-in")).toBeDisabled();
+    expect(screen.getByTestId("reader-zoom-out")).toBeDisabled();
+  });
+
+  it("exposes the download link with the artifact url and filename", () => {
+    renderToolbar({ downloadUrl: "/api/v1/artifacts/art-9/content", downloadFilename: "paper.pdf" });
+
+    const download = screen.getByTestId("reader-download") as HTMLAnchorElement;
+    expect(download).toHaveAttribute("href", "/api/v1/artifacts/art-9/content");
+    expect(download).toHaveAttribute("download", "paper.pdf");
+  });
+
+  it("marks only the active fit mode as pressed", () => {
+    renderToolbar({ viewMode: "page" });
+
+    expect(screen.getByTestId("reader-fit-page")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("reader-fit-width")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("renders viewer-scoped controls passed as children", () => {
+    render(
+      <ReaderToolbar
+        page={1}
+        pageCount={10}
+        onPageChange={vi.fn()}
+        zoom={1}
+        onZoomIn={vi.fn()}
+        onZoomOut={vi.fn()}
+        canZoomIn
+        canZoomOut
+        viewMode="width"
+        onViewModeChange={vi.fn()}
+        downloadUrl="/api/v1/artifacts/art-1/content"
+        downloadFilename="doc.pdf"
+      >
+        <span data-testid="viewer-control">search</span>
+      </ReaderToolbar>,
+    );
+
+    expect(screen.getByTestId("viewer-control")).toBeInTheDocument();
+  });
+
+  it("renders rotate/fullscreen controls when the viewer provides them as children", () => {
     renderToolbar({
-      pageNumber: 1,
-      numPages: 10,
-      onZoomIn,
-      onZoomOut,
-      onViewModeChange,
-      onSearchChange,
-      onRotate,
-      onFullscreen,
-    })
+      children: (
+        <>
+          <div data-testid="cph-rotate" />
+          <div data-testid="cph-fullscreen" />
+        </>
+      ),
+    });
 
-    fireEvent.click(screen.getByTestId('reader-zoom-in'))
-    expect(onZoomIn).toHaveBeenCalledTimes(1)
-
-    fireEvent.click(screen.getByTestId('reader-zoom-out'))
-    expect(onZoomOut).toHaveBeenCalledTimes(1)
-
-    fireEvent.click(screen.getByTestId('reader-fit-width'))
-    expect(onViewModeChange).toHaveBeenCalledWith('width')
-
-    fireEvent.click(screen.getByTestId('reader-fit-page'))
-    expect(onViewModeChange).toHaveBeenCalledWith('page')
-
-    fireEvent.change(screen.getByTestId('reader-search'), { target: { value: 'foo' } })
-    expect(onSearchChange).toHaveBeenCalledWith('foo')
-
-    fireEvent.click(screen.getByTestId('reader-rotate'))
-    expect(onRotate).toHaveBeenCalledTimes(1)
-
-    fireEvent.click(screen.getByTestId('reader-fullscreen'))
-    expect(onFullscreen).toHaveBeenCalledTimes(1)
-  })
-
-  it('exposes the download link with the artifact url and filename', () => {
-    renderToolbar({ downloadUrl: '/api/v1/artifacts/art-9/content', downloadFilename: 'paper.pdf' })
-
-    const download = screen.getByTestId('reader-download') as HTMLAnchorElement
-    expect(download).toHaveAttribute('href', '/api/v1/artifacts/art-9/content')
-    expect(download).toHaveAttribute('download', 'paper.pdf')
-  })
-
-  it('highlights only the active fit mode', () => {
-    renderToolbar({ viewMode: 'page' })
-
-    expect(screen.getByTestId('reader-fit-page')).toHaveClass('bg-blue-100')
-    expect(screen.getByTestId('reader-fit-width')).not.toHaveClass('bg-blue-100')
-  })
-
-  it('highlights the width mode button in width view', () => {
-    renderToolbar({ viewMode: 'width' })
-
-    expect(screen.getByTestId('reader-fit-width')).toHaveClass('bg-blue-100')
-    expect(screen.getByTestId('reader-fit-page')).not.toHaveClass('bg-blue-100')
-  })
-
-  it('ignores empty page input changes and empty enter presses', () => {
-    const onPageChange = vi.fn()
-    renderToolbar({ onPageChange })
-
-    const input = screen.getByTestId('reader-page-input')
-
-    fireEvent.change(input, { target: { value: '' } })
-    fireEvent.keyDown(input, { key: 'Enter', target: { value: '' } })
-
-    expect(onPageChange).not.toHaveBeenCalled()
-  })
-})
+    expect(screen.getByTestId("cph-rotate")).toBeInTheDocument();
+    expect(screen.getByTestId("cph-fullscreen")).toBeInTheDocument();
+  });
+});

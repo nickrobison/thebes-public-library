@@ -18,6 +18,7 @@ describe('usePreferences', () => {
       sortDir: 'asc',
       splitPaneSizes: [33, 67],
       panelCollapsedStates: {},
+      readerZoom: {},
     })
   })
 
@@ -33,6 +34,20 @@ describe('usePreferences', () => {
 
     expect(result.current.preferences.viewMode).toBe('card')
     expect(result.current.preferences.sortField).toBe('author')
+  })
+
+  it('persists reader zoom keyed by document and artifact', async () => {
+    const { result } = renderHook(() => usePreferences())
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+
+    act(() => {
+      result.current.updatePreferences({ readerZoom: { 'doc-1:art-1': 1.25 } })
+    })
+
+    expect(result.current.preferences.readerZoom).toEqual({ 'doc-1:art-1': 1.25 })
+    expect(JSON.parse(localStorage.getItem('tpl:library:prefs:v1') ?? '{}').readerZoom).toEqual({
+      'doc-1:art-1': 1.25,
+    })
   })
 
   it('updates preferences', async () => {
@@ -92,6 +107,7 @@ describe('usePreferences', () => {
       sortDir: 'asc',
       splitPaneSizes: [33, 67],
       panelCollapsedStates: {},
+      readerZoom: {},
     })
   })
 })

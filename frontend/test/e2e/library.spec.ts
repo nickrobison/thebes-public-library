@@ -122,7 +122,9 @@ test.describe('Library', () => {
     await page.getByTestId('open-import').click()
     await expect(page.getByRole('dialog')).toBeVisible()
 
-    await page.getByLabel('Select PDF file').setInputFiles(samplePdf)
+    // CphUploadZone's aria-label sits on the DropZone wrapper, not the file
+    // input; drive the hidden input that React Aria's FileTrigger renders.
+    await page.getByRole('dialog').locator('input[type="file"]').setInputFiles(samplePdf)
     await expect(page.getByText('Selected: sample.pdf')).toBeVisible()
 
     const uploadResponsePromise = page.waitForResponse(
@@ -159,7 +161,8 @@ test.describe('Document workspace', () => {
 
   test('opens the split-pane workspace with sidebar and side panels', async ({ page }) => {
     await expect(page).toHaveURL(/\/library\/[0-9a-f-]{36}/)
-    await expect(page.getByTestId('split-pane')).toBeVisible()
+    // CphSplitPane ships no test ids; target its documented DOM class.
+    await expect(page.locator('.cph-split-pane')).toBeVisible()
     await expect(page.getByTestId('library-sidebar')).toBeVisible()
     await expect(page.getByTestId('metadata-panel')).toBeVisible()
     await expect(page.getByTestId('artifacts-panel')).toBeVisible()
@@ -174,18 +177,18 @@ test.describe('Document workspace', () => {
   })
 
   test('document actions menu offers the three framework items and no delete', async ({ page }) => {
-    await page.getByTestId('document-actions-trigger').click()
-    const menu = page.getByTestId('document-actions-menu')
+    await page.getByRole('button', { name: 'Document Actions' }).click()
+    const menu = page.getByRole('menu', { name: 'Document Actions' })
     await expect(menu).toBeVisible()
 
-    await expect(page.getByTestId('action-edit-metadata')).toBeVisible()
-    await expect(page.getByTestId('action-view-processing')).toBeVisible()
-    await expect(page.getByTestId('action-add-artifact')).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Edit Metadata' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'View Processing History' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Add Artifact' })).toBeVisible()
     await expect(menu.getByText(/delete/i)).toHaveCount(0)
   })
 
   test('split pane divider is keyboard operable', async ({ page }) => {
-    const divider = page.getByTestId('split-pane-divider')
+    const divider = page.getByRole('slider', { name: 'Resize library sidebar' })
     const before = await divider.getAttribute('aria-valuenow')
 
     await divider.focus()
@@ -211,13 +214,18 @@ test.describe('PDF reader', () => {
     await expect(page.getByTestId('reader-prev')).toBeVisible()
     await expect(page.getByTestId('reader-next')).toBeVisible()
     await expect(page.getByTestId('reader-page-input')).toBeVisible()
+    await expect(page.getByTestId('reader-search')).toBeVisible()
     await expect(page.getByTestId('reader-zoom-in')).toBeVisible()
     await expect(page.getByTestId('reader-zoom-out')).toBeVisible()
     await expect(page.getByTestId('reader-fit-width')).toBeVisible()
     await expect(page.getByTestId('reader-fit-page')).toBeVisible()
-    await expect(page.getByTestId('reader-search')).toBeVisible()
+    // Rotate and fullscreen come from colophon-pdf's CphPdfRotate /
+    // CphPdfFullscreen controls (the reader-* testids wrap them).
     await expect(page.getByTestId('reader-rotate')).toBeVisible()
     await expect(page.getByTestId('reader-fullscreen')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Rotate clockwise' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Rotate counter-clockwise' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Enter fullscreen' })).toBeVisible()
     await expect(page.getByTestId('reader-download')).toHaveAttribute(
       'href',
       new RegExp(`/api/v1/artifacts/[0-9a-f-]{36}/content`),
@@ -246,12 +254,27 @@ test.describe('PDF reader', () => {
   })
 
   test('reader state is persisted per document and artifact', async ({ page }) => {
-    await page.getByTestId('reader-next').click()
-    await expect(page.getByTestId('reader-page-input')).toHaveValue('2')
+    const level = page.getByTestId('reader-zoom-level')
+    await expect(level).toHaveText('100%')
+
+    await page.getByTestId('reader-zoom-in').click()
+    await expect(level).toHaveText('125%')
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            Object.values(
+              (JSON.parse(localStorage.getItem('tpl:library:prefs:v1') ?? '{}').readerZoom ?? {}) as Record<
+                string,
+                number
+              >,
+            ),
+        ),
+      )
+      .toContain(1.25)
 
     await page.reload()
-    await expect(page.getByTestId('reader-page-input')).toHaveValue('2', {
-      timeout: 30_000,
-    })
+    await expect(page.getByTestId('document-workspace')).toBeVisible()
+    await expect(page.getByTestId('reader-zoom-level')).toHaveText('125%')
   })
 })

@@ -1,19 +1,20 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '../../../test/utils/render'
+import { render, screen, fireEvent, waitFor } from '../../../test/utils/render'
+import userEvent from '@testing-library/user-event'
 import { DocumentActions } from './DocumentActions'
 
 describe('DocumentActions', () => {
   it('renders the trigger button', () => {
     render(<DocumentActions />)
-    expect(screen.getByTestId('document-actions-trigger')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Document Actions' })).toBeInTheDocument()
   })
 
   it('does not render the menu when closed', () => {
     render(<DocumentActions />)
-    expect(screen.queryByTestId('document-actions-menu')).not.toBeInTheDocument()
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
-  it('opens the menu and runs the chosen action', () => {
+  it('opens the menu and runs the chosen action', async () => {
     const onEditMetadata = vi.fn()
     const onViewProcessingHistory = vi.fn()
     const onAddArtifact = vi.fn()
@@ -25,50 +26,51 @@ describe('DocumentActions', () => {
       />,
     )
 
-    fireEvent.click(screen.getByTestId('document-actions-trigger'))
-    expect(screen.getByTestId('document-actions-menu')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Document Actions' }))
+    expect(await screen.findByRole('menu', { name: 'Document Actions' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByTestId('action-add-artifact'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add Artifact' }))
     expect(onAddArtifact).toHaveBeenCalledTimes(1)
     expect(onEditMetadata).not.toHaveBeenCalled()
     expect(onViewProcessingHistory).not.toHaveBeenCalled()
-    expect(screen.queryByTestId('document-actions-menu')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
   })
 
-  it('closes on Escape', () => {
+  it('closes on Escape', async () => {
     const onEditMetadata = vi.fn()
     render(<DocumentActions onEditMetadata={onEditMetadata} />)
 
-    fireEvent.click(screen.getByTestId('document-actions-trigger'))
-    expect(screen.getByTestId('document-actions-menu')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Document Actions' }))
+    expect(await screen.findByRole('menu', { name: 'Document Actions' })).toBeInTheDocument()
 
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByTestId('document-actions-menu')).not.toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
   })
 
-  it('closes on outside mousedown', () => {
+  it('closes on outside pointerdown', async () => {
+    const user = userEvent.setup()
     const onEditMetadata = vi.fn()
     render(<DocumentActions onEditMetadata={onEditMetadata} />)
 
-    fireEvent.click(screen.getByTestId('document-actions-trigger'))
-    expect(screen.getByTestId('document-actions-menu')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Document Actions' }))
+    expect(await screen.findByRole('menu', { name: 'Document Actions' })).toBeInTheDocument()
 
-    fireEvent.mouseDown(document.body)
-    expect(screen.queryByTestId('document-actions-menu')).not.toBeInTheDocument()
+    await user.click(document.body)
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
   })
 
-  it('runs actions through optional handlers when none are provided', () => {
+  it('runs actions through optional handlers when none are provided', async () => {
     render(<DocumentActions />)
 
-    fireEvent.click(screen.getByTestId('document-actions-trigger'))
-    fireEvent.click(screen.getByTestId('action-edit-metadata'))
-    expect(screen.queryByTestId('document-actions-menu')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Document Actions' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit Metadata' }))
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
 
-    fireEvent.click(screen.getByTestId('document-actions-trigger'))
-    fireEvent.click(screen.getByTestId('action-view-processing'))
-    expect(screen.queryByTestId('document-actions-menu')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Document Actions' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'View Processing History' }))
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
 
-    fireEvent.click(screen.getByTestId('document-actions-trigger'))
-    fireEvent.click(screen.getByTestId('action-add-artifact'))
+    fireEvent.click(screen.getByRole('button', { name: 'Document Actions' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add Artifact' }))
   })
 })

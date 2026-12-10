@@ -10,6 +10,8 @@ export interface LibraryPreferences {
   sortDir: "asc" | "desc";
   splitPaneSizes: number[];
   panelCollapsedStates: Record<string, boolean>;
+  /** Persisted reader zoom (factor) keyed by `${documentId}:${artifactId}`. */
+  readerZoom: Record<string, number>;
 }
 
 const defaultPreferences: LibraryPreferences = {
@@ -18,6 +20,7 @@ const defaultPreferences: LibraryPreferences = {
   sortDir: "asc",
   splitPaneSizes: [33, 67],
   panelCollapsedStates: {},
+  readerZoom: {},
 };
 
 export function usePreferences() {

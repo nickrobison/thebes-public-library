@@ -70,7 +70,7 @@ describe('useDocumentMetadata', () => {
     await waitFor(() => expect(result.current.error).toBeDefined())
 
     act(() => {
-      result.current.mutate({ title: 'New Title' })
+      void result.current.mutate({ title: 'New Title' }).catch(() => undefined)
     })
 
     expect(result.current.isMutating).toBe(false)
@@ -87,8 +87,10 @@ describe('useDocumentMetadata', () => {
     const { result } = renderHook(() => useDocumentMetadata('doc-1'))
     await waitFor(() => expect(result.current.document).toBeDefined())
 
-    act(() => {
-      result.current.mutate({ title: 'New Title' })
+    await act(async () => {
+      await expect(result.current.mutate({ title: 'New Title' })).rejects.toThrow(
+        'Stale version',
+      )
     })
 
     await waitFor(() => expect(result.current.isMutating).toBe(false))
@@ -105,8 +107,10 @@ describe('useDocumentMetadata', () => {
     const { result } = renderHook(() => useDocumentMetadata('doc-1'))
     await waitFor(() => expect(result.current.document).toBeDefined())
 
-    act(() => {
-      result.current.mutate({ title: 'New Title' })
+    await act(async () => {
+      await expect(result.current.mutate({ title: 'New Title' })).rejects.toThrow(
+        'Failed to update document metadata',
+      )
     })
 
     await waitFor(() => expect(result.current.isMutating).toBe(false))
@@ -137,8 +141,8 @@ describe('useDocumentMetadata', () => {
       version: 0,
     })
 
-    act(() => {
-      result.current.mutate({ title: 'New Title' })
+    await act(async () => {
+      await result.current.mutate({ title: 'New Title' })
     })
     await waitFor(() => expect(result.current.isMutating).toBe(false))
 
@@ -160,13 +164,13 @@ describe('useDocumentMetadata', () => {
     const { result } = renderHook(() => useDocumentMetadata('doc-1'))
     await waitFor(() => expect(result.current.document).toBeDefined())
 
-    act(() => {
-      result.current.mutate({ pubYear: '' })
+    await act(async () => {
+      await result.current.mutate({ pubYear: '' })
     })
     await waitFor(() => expect(result.current.isMutating).toBe(false))
 
-    act(() => {
-      result.current.mutate({ pubYear: '850' })
+    await act(async () => {
+      await result.current.mutate({ pubYear: '850' })
     })
     await waitFor(() => expect(result.current.isMutating).toBe(false))
 
@@ -189,8 +193,8 @@ describe('useDocumentMetadata', () => {
     const { result } = renderHook(() => useDocumentMetadata('doc-1'))
     await waitFor(() => expect(result.current.document).toBeDefined())
 
-    act(() => {
-      result.current.mutate({ title: 'New Title' })
+    await act(async () => {
+      await result.current.mutate({ title: 'New Title' })
     })
 
     await waitFor(() => expect(result.current.isMutating).toBe(false))
