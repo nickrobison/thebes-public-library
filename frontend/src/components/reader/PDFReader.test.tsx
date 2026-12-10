@@ -1,226 +1,197 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '../../../test/utils/render'
-import { PDFReader } from './PDFReader'
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent } from "../../../test/utils/render";
+import { PDFReader } from "./PDFReader";
 
-const mocks = vi.hoisted(() => ({
-  error: null as Error | null,
-  reportRender: true,
-}))
+// colophon-pdf's embedded PDF engine needs a real browser/pdfjs pipeline that
+// jsdom cannot run. Stub the viewer with a context-backed double: the hooks
+// throw unless rendered inside `CphPdfViewer`, mirroring colophon's real
+// contract. That way this suite fails if the toolbar (and its provider-scoped
+// controls) ever moves back outside the viewer — the bug class that shipped in
+// the first migration pass.
+vi.mock("@nickrobison/colophon-pdf", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@nickrobison/colophon-pdf")>();
+  const React = await import("react");
 
-vi.mock('react-pdf', async () => {
-  const React = await import('react')
-  const { useEffect } = React as typeof React
-  const MockDocument = ({ loading, onLoadError, children }: any) => {
-    useEffect(() => {
-      if (mocks.error) {
-        onLoadError?.(mocks.error)
-      }
-    }, [])
-    if (mocks.error) {
-      return React.createElement('div', null, 'Failed to load PDF document')
-    }
-    return React.createElement('div', null, loading, children)
+  interface ViewerState {
+    page: number;
+    pageCount: number;
+    goTo: (page: number) => void;
+    zoom: number;
+    zoomIn: () => void;
+    zoomOut: () => void;
+    canZoomIn: boolean;
+    canZoomOut: boolean;
   }
-  const MockPage = ({ onRenderSuccess, customTextRenderer, width, height }: any) => {
-    useEffect(() => {
-      if (mocks.reportRender) {
-        onRenderSuccess?.({ width: 612, height: 792 })
-      }
-    }, [])
-    const text =
-      typeof customTextRenderer === 'function'
-        ? customTextRenderer({ pageIndex: 0, pageNumber: 1, itemIndex: 0, str: 'The quick brown fox' })
-        : null
+
+  const ViewerContext = React.createContext<ViewerState | null>(null);
+
+  function useViewer(): ViewerState {
+    const value = React.useContext(ViewerContext);
+    if (value === null) {
+      throw new Error("colophon-pdf controls must be rendered inside <CphPdfViewer>.");
+    }
+    return value;
+  }
+
+  const CphPdfViewer = ({ children }: { children?: React.ReactNode }) => {
+    const [page, setPage] = React.useState(1);
+    const [zoom, setZoom] = React.useState(1);
+    const value: ViewerState = {
+      page,
+      pageCount: 3,
+      goTo: (next) => setPage(Math.min(Math.max(next, 1), 3)),
+      zoom,
+      zoomIn: () => setZoom((prev) => prev + 0.25),
+      zoomOut: () => setZoom((prev) => prev - 0.25),
+      canZoomIn: zoom < 4,
+      canZoomOut: zoom > 0.25,
+    };
     return React.createElement(
-      'div',
-      { 'data-testid': 'pdf-page', 'data-width': width, 'data-height': height },
-      text,
-    )
-  }
+      ViewerContext.Provider,
+      { value },
+      React.createElement("div", { "data-testid": "cph-viewer" }, children),
+    );
+  };
+
+  const CphPdfStage = ({ layoutMode }: { layoutMode?: string }) => {
+    useViewer();
+    return React.createElement("div", {
+      "data-testid": "cph-stage",
+      "data-layout-mode": layoutMode ?? "single",
+    });
+  };
+
+  const CphPdfSearch = () => {
+    useViewer();
+    return React.createElement("div", { "data-testid": "cph-search" });
+  };
+
+  const CphPdfToolGroup = () => {
+    useViewer();
+    return React.createElement("div", { "data-testid": "cph-tool-group" });
+  };
+
+  const CphPdfRotate = () => {
+    useViewer();
+    return React.createElement("div", { "data-testid": "cph-rotate-control" });
+  };
+
+  const CphPdfFullscreen = () => {
+    useViewer();
+    return React.createElement("div", { "data-testid": "cph-fullscreen-control" });
+  };
+
+  const usePdfPageState = () => {
+    const { page, pageCount, goTo } = useViewer();
+    return { page, pageCount, goTo, setPage: goTo };
+  };
+
+  const useCphPdfViewerPrefs = () => {
+    const { zoom, zoomIn, zoomOut, canZoomIn, canZoomOut } = useViewer();
+    return {
+      zoom,
+      zoomIn,
+      zoomOut,
+      canZoomIn,
+      canZoomOut,
+      minZoom: 0.25,
+      maxZoom: 4,
+      tool: null,
+      setTool: () => undefined,
+      density: "comfortable" as const,
+      setDensity: () => undefined,
+      theme: "light" as const,
+      toggleTheme: () => undefined,
+    };
+  };
+
   return {
-    Document: MockDocument,
-    Page: MockPage,
-    pdfjs: { GlobalWorkerOptions: { workerSrc: '' } },
-  }
-})
+    ...actual,
+    CphPdfViewer,
+    CphPdfStage,
+    CphPdfSearch,
+    CphPdfToolGroup,
+    CphPdfRotate,
+    CphPdfFullscreen,
+    usePdfPageState,
+    useCphPdfViewerPrefs,
+  };
+});
 
-describe('PDFReader', () => {
+describe("PDFReader", () => {
   beforeEach(() => {
-    mocks.error = null
-    mocks.reportRender = true
-    vi.stubGlobal(
-      'requestFullscreen',
-      vi.fn().mockResolvedValue(undefined),
-    )
-  })
+    vi.clearAllMocks();
+  });
 
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
+  it("renders the reader chrome with the download url and filename", () => {
+    render(<PDFReader documentId="doc-1" artifactId="art-1" downloadFilename="paper.pdf" />);
 
-  it('renders the loading state while the document loads', () => {
-    mocks.error = null
-    render(<PDFReader documentId="doc-1" artifactId="art-1" />)
+    expect(screen.getByTestId("pdf-page-container")).toBeInTheDocument();
+    expect(screen.getByTestId("reader-download")).toHaveAttribute(
+      "href",
+      "/api/v1/artifacts/art-1/content",
+    );
+    expect(screen.getByTestId("reader-download")).toHaveAttribute("download", "paper.pdf");
+    expect(screen.getByTestId("reader-zoom-level")).toHaveTextContent("100%");
+    expect(screen.getByTestId("reader-page-input")).toHaveValue(1);
+  });
 
-    expect(screen.getByText('Loading PDF...')).toBeInTheDocument()
-    expect(screen.getByTestId('pdf-page')).toBeInTheDocument()
-  })
+  it("renders the toolbar and its provider-scoped controls inside the viewer", () => {
+    render(<PDFReader documentId="doc-1" artifactId="art-1" />);
 
-  it('renders the reader toolbar with the download url and filename', () => {
-    mocks.error = null
-    render(<PDFReader documentId="doc-1" artifactId="art-1" downloadFilename="paper.pdf" />)
+    const viewer = screen.getByTestId("cph-viewer");
+    expect(viewer).toContainElement(screen.getByTestId("reader-page-input"));
+    expect(viewer).toContainElement(screen.getByTestId("cph-stage"));
+    expect(viewer).toContainElement(screen.getByTestId("cph-search"));
+    expect(viewer).toContainElement(screen.getByTestId("cph-tool-group"));
+  });
 
-    expect(screen.getByTestId('reader-download')).toHaveAttribute('href', '/api/v1/artifacts/art-1/content')
-    expect(screen.getByTestId('reader-download')).toHaveAttribute('download', 'paper.pdf')
-    expect(screen.getByTestId('reader-zoom-level')).toBeInTheDocument()
-  })
+  it("drives page navigation through the viewer's page state", () => {
+    render(<PDFReader documentId="doc-1" artifactId="art-1" />);
 
-  it('shows an error state and a retry action when loading fails', async () => {
-    mocks.error = new Error('boom')
-    render(<PDFReader documentId="doc-1" artifactId="art-1" />)
+    expect(screen.getByTestId("reader-page-total")).toHaveTextContent("of 3");
 
-    await waitFor(() => {
-      expect(screen.getByText('Failed to load PDF: boom')).toBeInTheDocument()
-    })
+    fireEvent.click(screen.getByTestId("reader-next"));
+    expect(screen.getByTestId("reader-page-input")).toHaveValue(2);
+    expect(screen.getByTestId("reader-prev")).toBeEnabled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-  })
+    fireEvent.click(screen.getByTestId("reader-prev"));
+    expect(screen.getByTestId("reader-page-input")).toHaveValue(1);
+  });
 
-  it('shows the not-available message for 404 load errors', async () => {
-    mocks.error = new Error('404 Not Found')
-    render(<PDFReader documentId="doc-1" artifactId="art-1" />)
+  it("drives zoom through the viewer's stage zoom", () => {
+    render(<PDFReader documentId="doc-1" artifactId="art-1" />);
 
-    await waitFor(() => {
-      expect(screen.getByText('Document not available yet. Please try again later.')).toBeInTheDocument()
-    })
-  })
+    fireEvent.click(screen.getByTestId("reader-zoom-in"));
+    expect(screen.getByTestId("reader-zoom-level")).toHaveTextContent("125%");
 
-  it('returns to the loading state after a successful retry', async () => {
-    mocks.error = new Error('boom')
-    render(<PDFReader documentId="doc-1" artifactId="art-1" />)
+    fireEvent.click(screen.getByTestId("reader-zoom-out"));
+    expect(screen.getByTestId("reader-zoom-level")).toHaveTextContent("100%");
+  });
 
-    await waitFor(() => {
-      expect(screen.getByText('Failed to load PDF: boom')).toBeInTheDocument()
-    })
+  it("switches the stage layout from the fit presets", () => {
+    render(<PDFReader documentId="doc-1" artifactId="art-1" />);
 
-    mocks.error = null
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(screen.getByTestId("cph-stage")).toHaveAttribute("data-layout-mode", "continuous");
 
-    await waitFor(() => {
-      expect(screen.getByText('Loading PDF...')).toBeInTheDocument()
-    })
-  })
+    fireEvent.click(screen.getByTestId("reader-fit-page"));
+    expect(screen.getByTestId("cph-stage")).toHaveAttribute("data-layout-mode", "single");
 
-  it('toggles fullscreen on the rendered container', async () => {
-    render(<PDFReader documentId="doc-1" artifactId="art-1" />)
+    fireEvent.click(screen.getByTestId("reader-fit-width"));
+    expect(screen.getByTestId("cph-stage")).toHaveAttribute("data-layout-mode", "continuous");
+  });
 
-    const requestFullscreen = vi.fn().mockResolvedValue(undefined)
-    const exitFullscreen = vi.fn().mockResolvedValue(undefined)
-    Object.defineProperty(window.HTMLElement.prototype, 'requestFullscreen', {
-      configurable: true,
-      writable: true,
-      value: requestFullscreen,
-    })
-    Object.defineProperty(document, 'exitFullscreen', {
-      configurable: true,
-      writable: true,
-      value: exitFullscreen,
-    })
+  it("renders the rotate and fullscreen controls inside the viewer", () => {
+    render(<PDFReader documentId="doc-1" artifactId="art-1" />);
 
-    fireEvent.click(screen.getByTestId('reader-fullscreen'))
-
-    await waitFor(() => expect(requestFullscreen).toHaveBeenCalledTimes(1))
-
-    fireEvent.click(screen.getByTestId('reader-fullscreen'))
-
-    await waitFor(() => expect(exitFullscreen).toHaveBeenCalledTimes(1))
-  })
-
-  it('highlights search matches through the custom text renderer', async () => {
-    mocks.error = null
-    render(<PDFReader documentId="doc-1" artifactId="art-1" />)
-
-    fireEvent.change(screen.getByTestId('reader-search'), { target: { value: 'quick' } })
-
-    await waitFor(() => {
-      expect(screen.getByTestId('pdf-page')).toHaveTextContent('quick')
-    })
-    expect(document.querySelector('mark')).not.toBeNull()
-  })
-
-  it('omits explicit page dimensions when the page has not rendered', () => {
-    mocks.reportRender = false
-    render(<PDFReader documentId="doc-1" artifactId="art-1" />)
-
-    expect(screen.getByTestId('pdf-page')).not.toHaveAttribute('data-width')
-  })
-
-  it('fits the page to the container width', async () => {
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      get: () => 800,
-    })
-
-    try {
-      render(<PDFReader documentId="doc-1" artifactId="art-1" />)
-
-      const page = await waitFor(() => {
-        const el = screen.getByTestId('pdf-page')
-        expect(el.getAttribute('data-width')).not.toBe('undefined')
-        return el
-      })
-
-      // 800 / 612 zoom, clamped under 4x.
-      expect(screen.getByTestId('reader-zoom-level')).toHaveTextContent('131%')
-      expect(Number(page.getAttribute('data-width'))).toBeCloseTo(800, 0)
-      expect(Number(page.getAttribute('data-height'))).toBeCloseTo(1035.3, 0)
-    } finally {
-      delete (HTMLElement.prototype as any).clientWidth
-    }
-  })
-
-  it('scales the page to fit the viewport in page mode', async () => {
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      get: () => 800,
-    })
-
-    try {
-      render(<PDFReader documentId="doc-1" artifactId="art-1" />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('reader-zoom-level')).toHaveTextContent('131%')
-      })
-
-      fireEvent.click(screen.getByTestId('reader-fit-page'))
-
-      await waitFor(() => {
-        const width = Number(screen.getByTestId('pdf-page').getAttribute('data-width'))
-        const height = Number(screen.getByTestId('pdf-page').getAttribute('data-height'))
-        expect(height).toBeGreaterThan(0)
-        expect(height).toBeLessThanOrEqual(window.innerHeight * 0.85 + 1)
-        expect(width).toBeGreaterThan(0)
-        expect(width).toBeLessThan(800)
-      })
-    } finally {
-      delete (HTMLElement.prototype as any).clientWidth
-    }
-  })
-
-  it('ignores fullscreen request failures', async () => {
-    Object.defineProperty(window.HTMLElement.prototype, 'requestFullscreen', {
-      configurable: true,
-      writable: true,
-      value: vi.fn().mockRejectedValue(new Error('denied')),
-    })
-
-    render(<PDFReader documentId="doc-1" artifactId="art-1" />)
-
-    fireEvent.click(screen.getByTestId('reader-fullscreen'))
-
-    await waitFor(() => {
-      expect(screen.getByTestId('reader-fullscreen')).toBeInTheDocument()
-    })
-    expect(screen.queryByText(/Failed to load PDF/)).not.toBeInTheDocument()
-  })
-})
+    const viewer = screen.getByTestId("cph-viewer");
+    expect(viewer).toContainElement(screen.getByTestId("reader-rotate"));
+    expect(viewer).toContainElement(screen.getByTestId("reader-fullscreen"));
+    expect(screen.getByTestId("reader-rotate")).toContainElement(
+      screen.getByTestId("cph-rotate-control"),
+    );
+    expect(screen.getByTestId("reader-fullscreen")).toContainElement(
+      screen.getByTestId("cph-fullscreen-control"),
+    );
+  });
+});

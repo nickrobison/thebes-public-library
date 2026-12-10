@@ -1,16 +1,9 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import { toast } from 'sonner';
+import { useState } from 'react';
 import { CphButton, CphDialog } from '@nickrobison/colophon';
-import { CphField } from '@nickrobison/colophon-forms';
-
-interface MetadataEditorModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  initialData: BibliographicFields;
-  onSave: (data: BibliographicFields) => void;
-}
+import { CphField, useCphField, useCphForm } from '@nickrobison/colophon-forms';
+import { useFormIsDirty } from './useFormIsDirty';
 
 export interface BibliographicFields {
   title: string;
@@ -24,106 +17,128 @@ export interface BibliographicFields {
   version: number;
 }
 
+interface MetadataEditorModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  initialData: BibliographicFields;
+  onSave: (data: BibliographicFields) => void;
+}
+
+/**
+ * Full-edit dialog for a document's bibliographic metadata.
+ *
+ * Fields are bound to a TanStack form through `useCphForm`, so the save action
+ * stays explicit (disabled until the form is dirty). Closing with unsaved edits
+ * surfaces a shared unsaved-changes overlay built on `CphDialog` rather than a
+ * native `confirm`, matching the panel's guard.
+ */
 export function MetadataEditorModal({ isOpen, onClose, initialData, onSave }: MetadataEditorModalProps) {
-  const [formData, setFormData] = useState<BibliographicFields>(initialData);
-  const [hasChanges, setHasChanges] = useState(false);
+  const [showUnsavedChanges, setShowUnsavedChanges] = useState(false);
 
-  useEffect(() => {
-    setFormData(initialData);
-    setHasChanges(false);
-  }, [initialData, isOpen]);
+  const { form } = useCphForm<BibliographicFields>({
+    defaultValues: initialData,
+    onSubmit: async (values) => {
+      onSave(values);
+    },
+    explicitSave: true,
+  });
 
-  const handleChange = (field: keyof BibliographicFields, value: string) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
-    setHasChanges(true);
+  const isDirty = useFormIsDirty(form);
+
+  const title = useCphField(form, 'title');
+  const authors = useCphField(form, 'authors');
+  const pubYear = useCphField(form, 'pubYear');
+  const journal = useCphField(form, 'journal');
+  const volume = useCphField(form, 'volume');
+  const issue = useCphField(form, 'issue');
+  const pages = useCphField(form, 'pages');
+  const doi = useCphField(form, 'doi');
+
+  const requestClose = () => {
+    if (isDirty) {
+      setShowUnsavedChanges(true);
+      return;
+    }
+    onClose();
   };
 
   const handleSave = () => {
-    onSave(formData);
-    toast.success('Metadata saved successfully');
-    setHasChanges(false);
-  };
-
-  const handleClose = () => {
-    if (hasChanges) {
-      if (confirm('You have unsaved changes. Are you sure you want to close?')) {
-        onClose();
-      }
-    } else {
-      onClose();
-    }
+    void form.handleSubmit();
   };
 
   return (
-    <CphDialog
-      isOpen={isOpen}
-      onOpenChange={(open) => {
-        if (!open) handleClose();
-      }}
-      title="Edit Bibliographic Metadata"
-      size="lg"
-    >
-      <div className="p-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-4">
-            <CphField
-              label="Title"
-              value={formData.title}
-              onChange={(value) => handleChange('title', value)}
-            />
-            <CphField
-              label="Authors"
-              value={formData.authors}
-              onChange={(value) => handleChange('authors', value)}
-            />
-            <CphField
-              label="Publication Year"
-              value={formData.pubYear}
-              onChange={(value) => handleChange('pubYear', value)}
-            />
-            <CphField
-              label="Journal"
-              value={formData.journal}
-              onChange={(value) => handleChange('journal', value)}
-            />
+    <>
+      <CphDialog
+        isOpen={isOpen}
+        onOpenChange={(open) => {
+          if (!open) requestClose();
+        }}
+        title="Edit Bibliographic Metadata"
+        size="lg"
+      >
+        <form
+          className="cph-form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            handleSave();
+          }}
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-4">
+              <CphField {...title.props} label="Title" />
+              <CphField {...authors.props} label="Authors" />
+              <CphField {...pubYear.props} label="Publication Year" />
+              <CphField {...journal.props} label="Journal" />
+            </div>
+
+            <div className="space-y-4">
+              <CphField {...volume.props} label="Volume" />
+              <CphField {...issue.props} label="Issue" />
+              <CphField {...pages.props} label="Pages" />
+              <CphField {...doi.props} label="DOI" />
+            </div>
           </div>
 
-          <div className="space-y-4">
-            <CphField
-              label="Volume"
-              value={formData.volume}
-              onChange={(value) => handleChange('volume', value)}
-            />
-            <CphField
-              label="Issue"
-              value={formData.issue}
-              onChange={(value) => handleChange('issue', value)}
-            />
-            <CphField
-              label="Pages"
-              value={formData.pages}
-              onChange={(value) => handleChange('pages', value)}
-            />
-            <CphField
-              label="DOI"
-              value={formData.doi}
-              onChange={(value) => handleChange('doi', value)}
-            />
+          <div className="mt-6 pt-4 border-t border-cph-line flex justify-end space-x-3">
+            <CphButton variant="secondary" onClick={requestClose}>
+              Cancel
+            </CphButton>
+            <CphButton
+              variant="primary"
+              isDisabled={!isDirty}
+              onClick={(event) => {
+                event.preventDefault();
+                handleSave();
+              }}
+            >
+              Save Changes
+            </CphButton>
           </div>
-        </div>
+        </form>
+      </CphDialog>
 
-        <div className="mt-6 pt-4 border-t border-cph-line flex justify-end space-x-3">
-          <CphButton variant="secondary" onClick={handleClose} className="w-auto">
+      <CphDialog
+        isOpen={showUnsavedChanges}
+        title="Unsaved Changes"
+        description="You have unsaved changes. Do you want to discard them?"
+      >
+        <div className="flex justify-end space-x-3">
+          <CphButton variant="text" onClick={() => setShowUnsavedChanges(false)}>
             Cancel
           </CphButton>
-          <CphButton variant="primary" isDisabled={!hasChanges} onClick={handleSave} className="w-auto">
-            Save Changes
+          <CphButton
+            variant="destructive"
+            onClick={() => {
+              setShowUnsavedChanges(false);
+              onClose();
+            }}
+          >
+            Discard Changes
           </CphButton>
         </div>
-      </div>
-    </CphDialog>
+      </CphDialog>
+    </>
   );
 }
