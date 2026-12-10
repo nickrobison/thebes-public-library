@@ -96,6 +96,9 @@ importers:
       vite:
         specifier: ^5.0.0
         version: 5.4.21(@types/node@26.6.11)(lightningcss@1.33.0)
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@26.6.11)(@vitest/ui@2.1.9)(jsdom@31.0.1)(lightningcss@1.33.0)(msw@2.15.0(@types/node@26.6.11)(typescript@5.9.3))(supports-color@7.2.0)
 
 packages:
 
