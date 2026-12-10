@@ -1,198 +1,267 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '../../../test/utils/render'
-import { act } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { useState, type ReactElement } from 'react'
+import { render, screen, fireEvent, waitFor, within, cleanup } from '../../../test/utils/render'
 import { MetadataPanel } from './MetadataPanel'
 import { server } from '../../../test/setup'
 import { http, HttpResponse } from 'msw'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router'
 
-describe('MetadataPanel', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
+const mounted: Array<() => void> = []
+
+// The local test routes are not part of the app's generated route tree, so the
+// router's typed navigate() union only knows app paths; widen it for tests.
+type TestRouter = {
+  navigate: (opts: { to: string }) => Promise<unknown>
+  state: { location: { pathname: string } }
+}
+
+function renderPanel(component: () => ReactElement = () => <MetadataPanel documentId="doc-1" />): TestRouter {
+  const rootRoute = createRootRoute({
+    component,
+  })
+  const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: '/' })
+  const otherRoute = createRoute({ getParentRoute: () => rootRoute, path: '/other' })
+  const elsewhereRoute = createRoute({ getParentRoute: () => rootRoute, path: '/elsewhere' })
+  const routeTree = rootRoute.addChildren([indexRoute, otherRoute, elsewhereRoute])
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: ['/'] }),
   })
 
-  it('renders a loading skeleton while the document loads', () => {
+  const result = render(<RouterProvider router={router} />)
+  mounted.push(result.unmount)
+
+  return router as unknown as TestRouter
+}
+
+function unmountAll() {
+  mounted.forEach((unmount) => unmount())
+  mounted.length = 0
+}
+
+const documentResponse = {
+  id: 'doc-1',
+  title: 'The Odyssey',
+  authors: 'Homer',
+  publicationYear: 800,
+  version: 3,
+}
+
+function metadataHandlers() {
+  return [
+    http.get('/api/v1/documents/:id', () => HttpResponse.json(documentResponse)),
+    http.put('/api/v1/documents/:id', async ({ request }) => {
+      const body = (await request.json()) as { version?: number }
+      return HttpResponse.json({ id: 'doc-1', version: (body.version ?? 3) + 1, status: 'updated' })
+    }),
+  ]
+}
+
+beforeEach(() => {
+  unmountAll()
+  vi.clearAllMocks()
+})
+
+afterEach(() => {
+  unmountAll()
+  cleanup()
+})
+
+describe('MetadataPanel', () => {
+  it('renders a loading skeleton while the document loads', async () => {
     server.use(http.get('/api/v1/documents/:id', () => new Promise(() => {})))
 
-    render(<MetadataPanel documentId="doc-1" />)
+    renderPanel()
 
-    expect(document.querySelector('.animate-pulse')).toBeInTheDocument()
+    await waitFor(() => expect(document.querySelector('.animate-pulse')).toBeInTheDocument())
   })
 
   it('renders an error state when loading fails', async () => {
     server.use(http.get('/api/v1/documents/:id', () => new HttpResponse('boom', { status: 500 })))
 
-    render(<MetadataPanel documentId="doc-1" />)
+    renderPanel()
 
     await waitFor(() => expect(screen.getByText('Error loading metadata')).toBeInTheDocument())
   })
 
-  it('renders the document fields via inline edits', async () => {
-    server.use(
-      http.get('/api/v1/documents/:id', () =>
-        HttpResponse.json({
-          id: 'doc-1',
-          title: 'The Odyssey',
-          authors: 'Homer',
-          publicationYear: 800,
-          version: 3,
-        }),
-      ),
-    )
+  it('renders the document fields and version', async () => {
+    server.use(...metadataHandlers())
 
-    render(<MetadataPanel documentId="doc-1" />)
+    renderPanel()
 
     await waitFor(() => expect(screen.getByText('Bibliographic Metadata')).toBeInTheDocument())
-    expect(screen.getByText('The Odyssey')).toBeInTheDocument()
-    expect(screen.getByText('Homer')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('The Odyssey')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Homer')).toBeInTheDocument()
     expect(screen.getByText('Version: 3')).toBeInTheDocument()
   })
 
   it('opens the metadata editor modal from the Edit All button', async () => {
-    server.use(
-      http.get('/api/v1/documents/:id', () =>
-        HttpResponse.json({
-          id: 'doc-1',
-          title: 'The Odyssey',
-          authors: 'Homer',
-          publicationYear: 800,
-          version: 3,
-        }),
-      ),
-    )
+    server.use(...metadataHandlers())
 
-    render(<MetadataPanel documentId="doc-1" />)
+    renderPanel()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Edit All' }))
 
-    expect(await screen.findByText('Edit Bibliographic Metadata')).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Edit Bibliographic Metadata' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(screen.queryByText('Edit Bibliographic Metadata')).not.toBeInTheDocument())
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Edit Bibliographic Metadata' })).getByRole('button', {
+        name: 'Cancel',
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Edit Bibliographic Metadata' })).not.toBeInTheDocument(),
+    )
   })
 
-  it('marks unsaved changes after an inline edit and clears them', async () => {
-    server.use(
-      http.get('/api/v1/documents/:id', () =>
-        HttpResponse.json({
-          id: 'doc-1',
-          title: 'The Odyssey',
-          authors: 'Homer',
-          publicationYear: 800,
-          version: 3,
-        }),
-      ),
-    )
+  it('shows unsaved changes after editing a field and clears them on save', async () => {
+    server.use(...metadataHandlers())
 
-    render(<MetadataPanel documentId="doc-1" />)
+    renderPanel()
 
-    await screen.findByText('The Odyssey')
+    await screen.findByText('Bibliographic Metadata')
 
-    fireEvent.doubleClick(screen.getByText('The Odyssey'))
-    const input = screen.getByRole('textbox') as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'The Iliad' } })
-    fireEvent.blur(input)
+    fireEvent.change(screen.getByDisplayValue('The Odyssey'), { target: { value: 'The Iliad' } })
 
     expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument())
   })
 
   it('saves edited metadata through the modal and closes it', async () => {
+    const put = vi.fn()
     server.use(
       http.get('/api/v1/documents/:id', () =>
-        HttpResponse.json({
-          id: 'doc-1',
-          title: 'The Odyssey',
-          authors: 'Homer',
-          publicationYear: 800,
-          version: 3,
-        }),
+        HttpResponse.json({ id: 'doc-1', title: 'The Odyssey', authors: 'Homer', publicationYear: 800, version: 3 }),
       ),
-      http.put('/api/v1/documents/:id', () => HttpResponse.json({ id: 'doc-1', version: 4, status: 'updated' })),
+      http.put('/api/v1/documents/:id', async ({ request }) => {
+        put(true)
+        return HttpResponse.json({ id: 'doc-1', version: 4, status: 'updated' })
+      }),
     )
 
-    render(<MetadataPanel documentId="doc-1" />)
+    renderPanel()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Edit All' }))
-    await screen.findByText('Edit Bibliographic Metadata')
-    const modalInput = screen
-      .getAllByRole('textbox')
-      .find((input) => (input as HTMLInputElement).value === 'The Odyssey')
-    expect(modalInput).toBeDefined()
-    fireEvent.change(modalInput!, { target: { value: 'The Iliad' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Bibliographic Metadata' })
 
-    await waitFor(() => expect(screen.queryByText('Edit Bibliographic Metadata')).not.toBeInTheDocument())
+    const titleInput = within(dialog).getByDisplayValue('The Odyssey') as HTMLInputElement
+    fireEvent.change(titleInput, { target: { value: 'The Iliad' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Edit Bibliographic Metadata' })).not.toBeInTheDocument(),
+    )
+    expect(put).toHaveBeenCalledTimes(1)
   })
 
-  it('shows the discard confirmation when leaving with unsaved changes', async () => {
-    server.use(
-      http.get('/api/v1/documents/:id', () =>
-        HttpResponse.json({
-          id: 'doc-1',
-          title: 'The Odyssey',
-          authors: 'Homer',
-          publicationYear: 800,
-          version: 3,
-        }),
-      ),
-    )
+  it('guards navigation: cancelling keeps the user on the page', async () => {
+    server.use(...metadataHandlers())
 
-    render(<MetadataPanel documentId="doc-1" />)
+    const router = renderPanel()
 
-    await screen.findByText('The Odyssey')
+    await screen.findByText('Bibliographic Metadata')
 
-    fireEvent.doubleClick(screen.getByText('The Odyssey'))
-    const input = screen.getByRole('textbox') as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'The Iliad' } })
-    fireEvent.blur(input)
-
+    fireEvent.change(screen.getByDisplayValue('The Odyssey'), { target: { value: 'The Iliad' } })
     expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
 
-    act(() => {
-      window.history.pushState({}, '', '/library/doc-2')
-    })
+    const navigation = router.navigate({ to: '/other' })
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Unsaved Changes' })).toBeInTheDocument())
 
-    expect(await screen.findByText('Unsaved Changes')).toBeInTheDocument()
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Unsaved Changes' })).getByRole('button', { name: 'Cancel' }),
+    )
+
+    expect(router.state.location.pathname).toBe('/')
+    expect(screen.getByDisplayValue('The Iliad')).toBeInTheDocument()
+    expect(navigation).toBeInstanceOf(Promise)
+  })
+
+  it('guards navigation: discarding lets the user leave', async () => {
+    server.use(...metadataHandlers())
+
+    const router = renderPanel()
+
+    await screen.findByText('Bibliographic Metadata')
+
+    fireEvent.change(screen.getByDisplayValue('The Odyssey'), { target: { value: 'The Iliad' } })
+    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
+
+    const navigation = router.navigate({ to: '/other' })
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Unsaved Changes' })).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' }))
 
-    await waitFor(() => expect(screen.queryByText('Unsaved Changes')).not.toBeInTheDocument())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/other'))
+    await navigation
   })
 
   it('renders a placeholder state when the document has no metadata', async () => {
     server.use(http.get('/api/v1/documents/:id', () => HttpResponse.json(null)))
 
-    render(<MetadataPanel documentId="doc-1" />)
+    renderPanel()
 
     await waitFor(() => expect(screen.getByText('No metadata available')).toBeInTheDocument())
   })
 
-  it('proceeds past the route-change guard when the user confirms', async () => {
+  it('keeps edits dirty and the save action enabled when the save fails', async () => {
     server.use(
-      http.get('/api/v1/documents/:id', () =>
-        HttpResponse.json({ id: 'doc-1', title: 'The Odyssey', version: 3 }),
+      http.get('/api/v1/documents/:id', () => HttpResponse.json(documentResponse)),
+      http.put('/api/v1/documents/:id', () => new HttpResponse('conflict', { status: 409 })),
+    )
+
+    renderPanel()
+
+    await screen.findByText('Bibliographic Metadata')
+    fireEvent.change(screen.getByDisplayValue('The Odyssey'), { target: { value: 'The Iliad' } })
+    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    // The mutation rejects, so the panel must not report success: the edits
+    // stay dirty and the user can retry.
+    await waitFor(() => expect(screen.getByText("Couldn't save — retry")).toBeInTheDocument())
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled()
+    expect(screen.getByDisplayValue('The Iliad')).toBeInTheDocument()
+  })
+
+  it('reloads the form when the document changes', async () => {
+    function SwitchingPanel() {
+      const [documentId, setDocumentId] = useState('doc-1')
+      return (
+        <div>
+          <button type="button" onClick={() => setDocumentId('doc-2')}>
+            Switch document
+          </button>
+          <MetadataPanel documentId={documentId} />
+        </div>
+      )
+    }
+
+    server.use(
+      http.get('/api/v1/documents/:id', ({ params }) =>
+        HttpResponse.json(
+          params.id === 'doc-2'
+            ? { id: 'doc-2', title: 'The Iliad', version: 1 }
+            : documentResponse,
+        ),
       ),
     )
 
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderPanel(SwitchingPanel)
 
-    render(<MetadataPanel documentId="doc-1" />)
+    await screen.findByDisplayValue('The Odyssey')
+    fireEvent.click(screen.getByRole('button', { name: 'Switch document' }))
 
-    await screen.findByText('The Odyssey')
-
-    fireEvent.doubleClick(screen.getByText('The Odyssey'))
-    const input = screen.getByRole('textbox') as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'The Iliad' } })
-    fireEvent.blur(input)
-
-    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
-
-    act(() => {
-      window.history.pushState({}, '', '/library/doc-9')
-    })
-
-    await waitFor(() => expect(confirmSpy).toHaveBeenCalledWith('You have unsaved changes. Do you want to discard them?'))
-    expect(screen.queryByText('Unsaved Changes')).not.toBeInTheDocument()
-
-    confirmSpy.mockRestore()
+    await waitFor(() => expect(screen.getByDisplayValue('The Iliad')).toBeInTheDocument())
   })
 })

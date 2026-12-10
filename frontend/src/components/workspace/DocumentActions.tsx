@@ -54,14 +54,18 @@ export function DocumentActions({
   };
   
   return (
-    <div className="relative inline-block" ref={containerRef}>
+    <div
+        className="relative inline-block"
+        ref={containerRef}
+      >
+        {/* Interim: this hand-rolled menu stays until colophon #208 (CphMenu) lands. */}
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         data-testid="document-actions-trigger"
-        className="rounded-lg p-2 text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-800"
+        className="rounded-lg p-2 text-cph-ink-soft transition-colors hover:bg-cph-paper-deep hover:text-cph-ink"
         title="Document Actions"
       >
         <MoreVertical className="h-4 w-4" />
@@ -71,7 +75,8 @@ export function DocumentActions({
         <div
           role="menu"
           data-testid="document-actions-menu"
-          className="absolute right-0 z-10 mt-2 w-48 rounded-lg border border-gray-200 bg-white shadow-lg"
+          // Interim: hand-rolled menu; replace with colophon #208 (CphMenu) when available.
+          className="absolute right-0 z-10 mt-2 w-48 rounded-lg border border-cph-line bg-cph-paper shadow-lg"
         >
           <div className="py-1">
             <button
@@ -79,7 +84,7 @@ export function DocumentActions({
               role="menuitem"
               data-testid="action-edit-metadata"
               onClick={() => handleAction('edit-metadata')}
-              className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+              className="block w-full text-left px-4 py-2 text-sm text-cph-ink-soft hover:bg-cph-paper-deep"
             >
               Edit Metadata
             </button>
@@ -88,7 +93,7 @@ export function DocumentActions({
               role="menuitem"
               data-testid="action-view-processing"
               onClick={() => handleAction('view-processing')}
-              className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+              className="block w-full text-left px-4 py-2 text-sm text-cph-ink-soft hover:bg-cph-paper-deep"
             >
               View Processing History
             </button>
@@ -97,7 +102,7 @@ export function DocumentActions({
               role="menuitem"
               data-testid="action-add-artifact"
               onClick={() => handleAction('add-artifact')}
-              className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+              className="block w-full text-left px-4 py-2 text-sm text-cph-ink-soft hover:bg-cph-paper-deep"
             >
               Add Artifact
             </button>

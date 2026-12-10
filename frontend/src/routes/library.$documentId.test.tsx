@@ -4,6 +4,23 @@ import { render, screen, waitFor, fireEvent } from '../../test/utils/render'
 import { server } from '../../test/setup'
 import { http, HttpResponse } from 'msw'
 
+vi.mock('@nickrobison/colophon', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@nickrobison/colophon')>()
+  const React = await import('react')
+  const CphSplitPane = ({ primary, secondary, primaryPercent, onPrimaryPercentChange }: any) =>
+    React.createElement(
+      'div',
+      {
+        'data-testid': 'split-pane-stub',
+        'data-left-percent': String(primaryPercent),
+        onClick: () => onPrimaryPercentChange?.(50),
+      },
+      primary,
+      secondary,
+    )
+  return { ...actual, CphSplitPane }
+})
+
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
   const React = await import('react')
@@ -37,14 +54,6 @@ vi.mock('../components/workspace/LibrarySidebar', () => ({
       'data-collapsed': String(collapsed),
       onClick: () => onCollapsedChange?.(true),
     }),
-}))
-vi.mock('../components/workspace/SplitPane', () => ({
-  SplitPane: ({ left, right, leftPercent, onLeftPercentChange }: any) =>
-    React.createElement('div', {
-      'data-testid': 'split-pane-stub',
-      'data-left-percent': String(leftPercent),
-      onClick: () => onLeftPercentChange?.(50),
-    }, left, right),
 }))
 import { DocumentActions } from '../components/workspace/DocumentActions'
 
@@ -146,7 +155,9 @@ describe('library.$documentId route', () => {
 
     render(<LibraryDocumentRoute />)
 
-    const splitPane = await screen.findByTestId('split-pane-stub')
+    await screen.findByTestId('split-pane-stub')
+
+    const splitPane = screen.getByTestId('split-pane-stub')
     expect(splitPane).toHaveAttribute('data-left-percent', '28')
     localStorage.removeItem('tpl:library:prefs:v1')
   })
@@ -182,7 +193,7 @@ describe('library.$documentId route', () => {
     const splitPane = await screen.findByTestId('split-pane-stub')
     expect(splitPane).toHaveAttribute('data-left-percent', '33')
 
-    fireEvent.click(splitPane)
+    fireEvent.click(screen.getByTestId('split-pane-stub'))
 
     await waitFor(() => expect(screen.getByTestId('split-pane-stub')).toHaveAttribute('data-left-percent', '50'))
   })

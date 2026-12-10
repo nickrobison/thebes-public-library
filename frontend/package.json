@@ -12,27 +12,20 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@radix-ui/react-dialog": "^1.1.6",
-    "@radix-ui/react-select": "^1.1.2",
-    "@radix-ui/react-tabs": "^1.1.1",
+    "@nickrobison/colophon": "link:../../colophon/packages/colophon",
+    "@nickrobison/colophon-forms": "link:../../colophon/packages/colophon-forms",
+    "@nickrobison/colophon-pdf": "link:../../colophon/packages/colophon-pdf",
+    "@nickrobison/colophon-table": "link:../../colophon/packages/colophon-table",
     "@tanstack/react-query": "^5.0.0",
     "@tanstack/react-router": "^1.0.0",
     "lucide-react": "^0.263.0",
-    "pdfjs-dist": "4.8.69",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-pdf": "^9.1.0",
-    "sonner": "^1.0.0",
-    "@nickrobison/colophon": "link:../../colophon/packages/colophon",
-    "@nickrobison/colophon-forms": "link:../../colophon/packages/colophon-forms",
-    "@nickrobison/colophon-table": "link:../../colophon/packages/colophon-table",
-    "@nickrobison/colophon-pdf": "link:../../colophon/packages/colophon-pdf"
+    "sonner": "^1.0.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
-    "@radix-ui/react-select": "^1.1.2",
-    "@radix-ui/react-tabs": "^1.1.1",
     "@tailwindcss/vite": "^4.3.5",
+    "@playwright/test": "^1.64.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

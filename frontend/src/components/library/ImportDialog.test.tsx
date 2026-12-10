@@ -3,6 +3,16 @@ import { render, screen } from '../../../test/utils/render'
 import userEvent from '@testing-library/user-event'
 import { ImportDialog } from './ImportDialog'
 
+/**
+ * The upload zone keeps its real `<input type="file">` behind the visible
+ * trigger, so tests target the input rather than the labelled trigger button.
+ */
+function getFileInput(): HTMLInputElement {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]')
+  if (!input) throw new Error('No file input found in the upload zone')
+  return input
+}
+
 describe('ImportDialog', () => {
   it('renders the web upload tab by default with the file picker', () => {
     render(<ImportDialog onClose={vi.fn()} />)
@@ -20,7 +30,7 @@ describe('ImportDialog', () => {
     const button = screen.getByRole('button', { name: 'Upload and Process' })
     expect(button).toBeDisabled()
 
-    const input = screen.getByLabelText('Select PDF file') as HTMLInputElement
+    const input = getFileInput()
     const file = new File(['pdf-bytes'], 'sample.pdf', { type: 'application/pdf' })
     await user.upload(input, file)
 
@@ -33,7 +43,7 @@ describe('ImportDialog', () => {
     const user = userEvent.setup()
     render(<ImportDialog onClose={vi.fn()} />)
 
-    const input = screen.getByLabelText('Select PDF file') as HTMLInputElement
+    const input = getFileInput()
     await user.upload(input, new File(['pdf-bytes'], 'sample.pdf', { type: 'application/pdf' }))
 
     const uploadResponse = vi.fn().mockResolvedValue({
@@ -60,7 +70,7 @@ describe('ImportDialog', () => {
     const user = userEvent.setup()
     render(<ImportDialog onClose={vi.fn()} />)
 
-    const input = screen.getByLabelText('Select PDF file') as HTMLInputElement
+    const input = getFileInput()
     await user.upload(input, new File(['pdf-bytes'], 'sample.pdf', { type: 'application/pdf' }))
 
     global.fetch = vi.fn().mockResolvedValue({

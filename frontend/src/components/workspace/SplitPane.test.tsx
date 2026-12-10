@@ -1,96 +1,88 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '../../../test/utils/render'
-import { SplitPane } from './SplitPane'
+import { CphSplitPane } from '@nickrobison/colophon'
 
-function renderPane(props: Partial<Parameters<typeof SplitPane>[0]> = {}) {
-  const utils = render(
-    <SplitPane
-      left={<div data-testid="split-pane-left-content">Left</div>}
-      right={<div data-testid="split-pane-right-content">Right</div>}
-      leftPercent={30}
-      onLeftPercentChange={vi.fn()}
+type SplitPaneProps = Parameters<typeof CphSplitPane>[0]
+
+/**
+ * `CphSplitPane` is a colophon primitive: it ships no `data-testid`s, so this
+ * suite targets its public DOM contract instead — the `separator` role with an
+ * accessible name, and the `.cph-split-pane__primary` / `__secondary` panes.
+ * `primaryPercent` is controlled, so the keyboard handlers step from the prop
+ * value (not from internal state) and every commit clamps into
+ * `[minPrimaryPercent, maxPrimaryPercent]`.
+ */
+function renderPane(props: Partial<SplitPaneProps> = {}) {
+  const onPrimaryPercentChange = vi.fn()
+  render(
+    <CphSplitPane
+      aria-label="Resize panes"
+      primary={<div data-testid="split-pane-left-content">Left</div>}
+      secondary={<div data-testid="split-pane-right-content">Right</div>}
+      primaryPercent={30}
+      onPrimaryPercentChange={onPrimaryPercentChange}
       {...props}
     />,
   )
-  const divider = screen.getByTestId('split-pane-divider')
-  return { ...utils, onLeftPercentChange: props.onLeftPercentChange ?? vi.fn() }
-}
-
-function mockContainerWidth(el: HTMLElement, width: number) {
-  el.getBoundingClientRect = () =>
-    ({ width, left: 0, right: width, top: 0, bottom: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+  const divider = screen.getByRole('separator', { name: 'Resize panes' })
+  const primary = screen.getByTestId('split-pane-left-content').parentElement
+  return { onPrimaryPercentChange, divider, primary }
 }
 
 describe('SplitPane', () => {
   it('renders both panes and the divider', () => {
     renderPane()
 
-    expect(screen.getByTestId('split-pane')).toBeInTheDocument()
-    expect(screen.getByTestId('split-pane-left')).toBeInTheDocument()
-    expect(screen.getByTestId('split-pane-right')).toBeInTheDocument()
-    expect(screen.getByTestId('split-pane-divider')).toBeInTheDocument()
+    expect(document.querySelector('.cph-split-pane')).not.toBeNull()
     expect(screen.getByTestId('split-pane-left-content')).toHaveTextContent('Left')
+    expect(screen.getByTestId('split-pane-right-content')).toHaveTextContent('Right')
+    expect(screen.getByRole('separator', { name: 'Resize panes' })).toBeInTheDocument()
   })
 
   it('reports percent changes from arrow key navigation', () => {
-    const onLeftPercentChange = vi.fn()
-    renderPane({ leftPercent: 30, onLeftPercentChange })
+    const { divider, onPrimaryPercentChange } = renderPane()
 
-    const divider = screen.getByTestId('split-pane-divider')
     fireEvent.keyDown(divider, { key: 'ArrowLeft' })
-    expect(onLeftPercentChange).toHaveBeenCalledWith(25)
+    expect(onPrimaryPercentChange).toHaveBeenLastCalledWith(25)
 
     fireEvent.keyDown(divider, { key: 'ArrowRight' })
-    expect(onLeftPercentChange).toHaveBeenLastCalledWith(35)
+    expect(onPrimaryPercentChange).toHaveBeenLastCalledWith(35)
   })
 
-  it('drags the divider and reports the clamped percent', () => {
-    const onLeftPercentChange = vi.fn()
-    const { container } = renderPane({ leftPercent: 30, onLeftPercentChange })
+  it('supports a custom keyboard step', () => {
+    const { divider, onPrimaryPercentChange } = renderPane({ keyboardStep: 10 })
 
-    const divider = screen.getByTestId('split-pane-divider')
-    fireEvent.mouseDown(divider, { button: 0 })
-    const paneEl = screen.getByTestId('split-pane') as HTMLElement
-    mockContainerWidth(paneEl, 800)
-
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, bubbles: false }))
-
-    expect(onLeftPercentChange).toHaveBeenCalledWith(25)
-
-    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: false }))
+    fireEvent.keyDown(divider, { key: 'ArrowRight' })
+    expect(onPrimaryPercentChange).toHaveBeenLastCalledWith(40)
   })
 
   it('clamps the reported percent into the allowed range', () => {
-    const onLeftPercentChange = vi.fn()
-    renderPane({ leftPercent: 80, onLeftPercentChange })
+    const { divider, onPrimaryPercentChange } = renderPane({ primaryPercent: 80 })
 
-    const divider = screen.getByTestId('split-pane-divider')
-    fireEvent.mouseDown(divider, { button: 0 })
-    const paneEl = screen.getByTestId('split-pane') as HTMLElement
-    mockContainerWidth(paneEl, 800)
+    // 80 is already past the default max (70); both directions clamp to it.
+    fireEvent.keyDown(divider, { key: 'ArrowRight' })
+    expect(onPrimaryPercentChange).toHaveBeenLastCalledWith(70)
 
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 20, bubbles: false }))
-
-    expect(onLeftPercentChange).toHaveBeenLastCalledWith(15)
-    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: false }))
+    fireEvent.keyDown(divider, { key: 'ArrowLeft' })
+    expect(onPrimaryPercentChange).toHaveBeenLastCalledWith(70)
   })
 
-  it('clamps a NaN percent to the minimum', () => {
-    renderPane({ leftPercent: Number.NaN })
+  it('exposes the current percent on the divider and primary pane', () => {
+    const { divider, primary } = renderPane({ primaryPercent: 30 })
 
-    expect(screen.getByTestId('split-pane-left').style.width).toBe('15%')
+    expect(divider).toHaveAttribute('aria-valuenow', '30')
+    expect(divider).toHaveAttribute('aria-valuemin', '15')
+    expect(divider).toHaveAttribute('aria-valuemax', '70')
+    expect(primary).toHaveStyle({ flexBasis: '30%' })
   })
 
-  it('ignores drags when the container has no width', () => {
-    const onLeftPercentChange = vi.fn()
-    renderPane({ leftPercent: 30, onLeftPercentChange })
+  it('moves the split to the bounds on Home and End', () => {
+    const { divider, onPrimaryPercentChange } = renderPane({ primaryPercent: 30 })
 
-    fireEvent.mouseDown(screen.getByTestId('split-pane-divider'), { button: 0 })
-    mockContainerWidth(screen.getByTestId('split-pane') as HTMLElement, 0)
+    fireEvent.keyDown(divider, { key: 'Home' })
+    expect(onPrimaryPercentChange).toHaveBeenLastCalledWith(15)
 
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, bubbles: false }))
-
-    expect(onLeftPercentChange).not.toHaveBeenCalled()
-    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: false }))
+    fireEvent.keyDown(divider, { key: 'End' })
+    expect(onPrimaryPercentChange).toHaveBeenLastCalledWith(70)
   })
 })

@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { FolderOpen, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { CphPanel, CphButton } from "@nickrobison/colophon";
+import { CphPanel, CphButton, CphUploadZone } from "@nickrobison/colophon";
 import { CphTabs } from "@nickrobison/colophon-forms";
-import { Upload, FolderOpen } from "lucide-react";
 
 interface ImportDialogProps {
   onClose: () => void;
@@ -23,12 +23,6 @@ export function ImportDialog({ onClose }: ImportDialogProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState<UploadResult | null>(null);
-
-  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (event.target.files && event.target.files[0]) {
-      setSelectedFile(event.target.files[0]);
-    }
-  };
 
   const handleWebUpload = async () => {
     if (!selectedFile) return;
@@ -61,7 +55,7 @@ export function ImportDialog({ onClose }: ImportDialogProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-cph-4">
       <CphTabs
         aria-label="Import type"
         value={activeTab}
@@ -73,8 +67,8 @@ export function ImportDialog({ onClose }: ImportDialogProps) {
             content: (
               <CphPanel
                 heading={
-                  <span className="flex items-center gap-2">
-                    <Upload className="h-4 w-4" />
+                  <span className="flex items-center gap-cph-2">
+                    <Upload size={16} aria-hidden />
                     Single File Upload
                   </span>
                 }
@@ -82,22 +76,19 @@ export function ImportDialog({ onClose }: ImportDialogProps) {
                 <p className="text-sm text-cph-ink-soft">
                   Upload a single PDF file from your computer. The file will be processed and added to the library.
                 </p>
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <label htmlFor="file-upload">Select PDF file</label>
-                    <input
-                      id="file-upload"
-                      type="file"
-                      accept=".pdf"
-                      onChange={handleFileSelect}
-                      disabled={isUploading}
-                    />
-                    {selectedFile && (
-                      <div className="text-sm text-cph-ink-soft">
-                        Selected: {selectedFile.name} ({(selectedFile.size / 1024 / 1024).toFixed(2)} MB)
-                      </div>
-                    )}
-                  </div>
+                <div className="space-y-cph-3">
+                  <CphUploadZone
+                    label="Select PDF file"
+                    accept={[".pdf"]}
+                    isUploading={isUploading}
+                    onSelect={(files) => setSelectedFile(files[0] ?? null)}
+                  />
+
+                  {selectedFile && (
+                    <div className="text-sm text-cph-ink-soft">
+                      Selected: {selectedFile.name} ({(selectedFile.size / 1024 / 1024).toFixed(2)} MB)
+                    </div>
+                  )}
 
                   <CphButton
                     onClick={handleWebUpload}
@@ -108,9 +99,9 @@ export function ImportDialog({ onClose }: ImportDialogProps) {
                   </CphButton>
 
                   {uploadResult && (
-                    <div className="p-3 bg-green-50 border border-green-200 rounded-md">
-                      <div className="text-sm font-medium text-green-800">Upload Successful</div>
-                      <div className="text-xs text-green-600 mt-1">
+                    <div className="rounded-cph-sm border border-cph-line bg-cph-paper-deep p-cph-3">
+                      <div className="text-sm font-medium text-cph-ink">Upload Successful</div>
+                      <div className="mt-cph-1 text-xs text-cph-ink-soft">
                         Import job: {uploadResult.importId} ({uploadResult.status})
                       </div>
                     </div>
@@ -125,8 +116,8 @@ export function ImportDialog({ onClose }: ImportDialogProps) {
             content: (
               <CphPanel
                 heading={
-                  <span className="flex items-center gap-2">
-                    <FolderOpen className="h-4 w-4" />
+                  <span className="flex items-center gap-cph-2">
+                    <FolderOpen size={16} aria-hidden />
                     Bulk Directory Import
                   </span>
                 }
@@ -134,14 +125,15 @@ export function ImportDialog({ onClose }: ImportDialogProps) {
                 <p className="text-sm text-cph-ink-soft">
                   Import multiple documents from a directory. This will process all PDF files in the selected directory.
                 </p>
-                <div className="space-y-4">
-                  <div className="space-y-2">
+                <div className="space-y-cph-3">
+                  <div className="space-y-cph-2">
                     <label htmlFor="directory-input">Directory path</label>
-                    <div className="flex gap-2">
+                    <div className="flex gap-cph-2">
                       <input
                         id="directory-input"
                         placeholder="/path/to/documents"
                         disabled={true}
+                        className="flex-1 rounded-cph-sm border border-cph-line bg-cph-paper-raised px-cph-2 py-cph-1 text-sm text-cph-ink"
                       />
                       <CphButton variant="secondary" isDisabled className="w-auto">
                         Browse
@@ -162,7 +154,7 @@ export function ImportDialog({ onClose }: ImportDialogProps) {
         ]}
       />
 
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-cph-2">
         <CphButton variant="secondary" onClick={onClose} className="w-auto">
           Cancel
         </CphButton>

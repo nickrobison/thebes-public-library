@@ -20,35 +20,35 @@ export function BulkActionButton({ items, onAction }: BulkActionButtonProps) {
     <div className="relative inline-block">
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="px-3 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
+        className="px-3 py-1 border border-cph-line bg-cph-paper text-cph-ink rounded-lg hover:bg-cph-paper-deep transition-colors text-sm"
       >
         Bulk Actions ▾
       </button>
       
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 z-10">
+        <div className="absolute right-0 mt-2 w-48 rounded-lg border border-cph-line bg-cph-paper shadow-lg z-10">
           <div className="py-1">
             <button
               onClick={() => handleAction('view')}
-              className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+              className="block w-full text-left px-4 py-2 text-sm text-cph-ink-soft hover:bg-cph-paper-deep"
             >
               View
             </button>
             <button
               onClick={() => handleAction('download')}
-              className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+              className="block w-full text-left px-4 py-2 text-sm text-cph-ink-soft hover:bg-cph-paper-deep"
             >
               Download
             </button>
             <button
               onClick={() => handleAction('metadata')}
-              className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+              className="block w-full text-left px-4 py-2 text-sm text-cph-ink-soft hover:bg-cph-paper-deep"
             >
               Metadata
             </button>
             <button
               onClick={() => handleAction('processing')}
-              className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+              className="block w-full text-left px-4 py-2 text-sm text-cph-ink-soft hover:bg-cph-paper-deep"
             >
               Processing History
             </button>

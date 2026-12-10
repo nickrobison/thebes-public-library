@@ -4,7 +4,7 @@ import { useParams } from '@tanstack/react-router'
 import { getDocument } from '../api/documents'
 import { useLibrary } from '../hooks/useLibrary'
 import { usePreferences } from '../hooks/usePreferences'
-import { SplitPane } from '../components/workspace/SplitPane'
+import { CphSplitPane } from '@nickrobison/colophon'
 import { LibrarySidebar } from '../components/workspace/LibrarySidebar'
 import { PDFReader } from '../components/reader/PDFReader'
 import { MetadataPanel } from '../components/metadata/MetadataPanel'
@@ -96,13 +96,9 @@ export default function LibraryDocumentRoute() {
       </div>
 
       <div className="min-h-0 flex-1">
-        <SplitPane
-          leftPercent={leftPercent}
-          onLeftPercentChange={(percent) =>
-            updatePreferences({ splitPaneSizes: [percent, 100 - percent] })
-          }
-          left={sidebar}
-          right={
+        <CphSplitPane
+          primary={sidebar}
+          secondary={
             <div className="flex h-full min-w-0">
               <section className="min-w-0 flex-1 border-r border-cph-line bg-cph-paper-deep">
                 {reader}
@@ -117,6 +113,13 @@ export default function LibraryDocumentRoute() {
               </aside>
             </div>
           }
+          primaryPercent={leftPercent}
+          onPrimaryPercentChange={(percent) =>
+            updatePreferences({ splitPaneSizes: [percent, 100 - percent] })
+          }
+          minPrimaryPercent={15}
+          maxPrimaryPercent={70}
+          aria-label="Resize library sidebar"
         />
       </div>
     </div>
