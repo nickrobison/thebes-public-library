@@ -1,4 +1,10 @@
-@import 'tailwindcss';
+@import '@nickrobison/colophon/foundation.css';
+@import '@nickrobison/colophon/components.css';
+@import '@nickrobison/colophon-table/table-tokens.css';
+@import '@nickrobison/colophon-table/components.css';
+@import '@nickrobison/colophon-pdf/pdf-tokens.css';
+@import '@nickrobison/colophon-pdf/components.css';
+@import '@nickrobison/colophon-forms/components.css';
 
 html,
 body,
@@ -8,11 +14,4 @@ body,
 
 body {
   margin: 0;
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
 }
