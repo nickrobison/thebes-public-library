@@ -6,7 +6,7 @@ import type { LibraryItem } from '../../types/library'
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
   const React = await import('react')
-  const Link = ({ children, ...props }: Record<string, unknown>) =>
+  const Link = ({ children, ...props }: Record<string, unknown> & { children?: React.ReactNode }) =>
     React.createElement('a', props, children)
   return { ...actual, Link }
 })
