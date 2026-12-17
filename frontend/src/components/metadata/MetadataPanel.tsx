@@ -1,213 +1,196 @@
 "use client";
 
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useDocumentMetadata } from '../../hooks/useDocumentMetadata';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
-import { InlineEdit } from './InlineEdit';
-import { MetadataEditorModal } from './MetadataEditorModal';
+import { MetadataEditorModal, type BibliographicFields } from './MetadataEditorModal';
 import { CphButton, CphDialog } from '@nickrobison/colophon';
+import { CphField, CphSaveIndicator, useCphField, useCphForm } from '@nickrobison/colophon-forms';
+import { useFormIsDirty } from './useFormIsDirty';
 
 interface MetadataPanelProps {
   documentId: string;
 }
 
-interface BibliographicFields {
-  title: string;
-  authors: string;
-  pubYear: string;
-  journal: string;
-  volume: string;
-  issue: string;
-  pages: string;
-  doi: string;
-  version: number;
-}
-
 export function MetadataPanel({ documentId }: MetadataPanelProps) {
   const { data: document, isLoading, error, mutate } = useDocumentMetadata(documentId);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [localFields, setLocalFields] = useState<BibliographicFields | null>(null);
-  const { showWarning, setShowWarning, confirmDiscard } = useUnsavedChanges(
-    !!localFields,
-    {
-      onRouteChange: (to) => {
-        if (confirm('You have unsaved changes. Do you want to discard them?')) {
-          return true;
-        }
-        return false;
-      }
+
+  // Side effects belong in an effect, not in a render branch (StrictMode would
+  // double-toast from render).
+  useEffect(() => {
+    if (error) {
+      toast.error('Failed to load metadata');
     }
-  );
+  }, [error]);
 
   if (isLoading) {
     return (
-      <div className="bg-white rounded-lg shadow-sm p-6">
+      <div className="rounded-lg border border-cph-line bg-cph-paper-raised p-6">
         <div className="animate-pulse space-y-4">
-          <div className="h-4 bg-gray-200 rounded w-3/4"></div>
-          <div className="h-4 bg-gray-200 rounded w-1/2"></div>
-          <div className="h-4 bg-gray-200 rounded w-2/3"></div>
+          <div className="h-4 w-3/4 rounded bg-cph-paper-deep"></div>
+          <div className="h-4 w-1/2 rounded bg-cph-paper-deep"></div>
+          <div className="h-4 w-2/3 rounded bg-cph-paper-deep"></div>
         </div>
       </div>
     );
   }
 
   if (error) {
-    toast.error('Failed to load metadata');
     return (
-      <div className="bg-white rounded-lg shadow-sm p-6">
-        <div className="text-red-600">Error loading metadata</div>
+      <div className="rounded-lg border border-cph-line bg-cph-paper-raised p-6">
+        <div className="text-cph-error">Error loading metadata</div>
       </div>
     );
   }
 
   if (!document) {
     return (
-      <div className="bg-white rounded-lg shadow-sm p-6">
-        <div className="text-gray-600">No metadata available</div>
+      <div className="rounded-lg border border-cph-line bg-cph-paper-raised p-6">
+        <div className="text-cph-ink-soft">No metadata available</div>
       </div>
     );
   }
 
-  const fields = document as BibliographicFields;
-  const displayFields = localFields || fields;
+  return (
+    // Keyed by document so switching documents remounts the form with the new
+    // defaults instead of showing the previous document's values.
+    <MetadataPanelInner
+      key={documentId}
+      document={document as BibliographicFields}
+      mutate={mutate}
+    />
+  );
+}
 
-  const handleInlineSave = (field: string, value: string) => {
-    if (!(field in displayFields)) return;
-    const key = field as keyof BibliographicFields;
-    const updatedFields = { ...displayFields, [key]: value };
-    setLocalFields(updatedFields);
-    
-    if (updatedFields.version !== fields.version) {
-      mutate({ ...updatedFields, version: fields.version + 1 });
+interface MetadataPanelInnerProps {
+  document: BibliographicFields;
+  mutate: (data: Partial<BibliographicFields>) => Promise<void>;
+}
+
+function MetadataPanelInner({ document, mutate }: MetadataPanelInnerProps) {
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+
+  const { form } = useCphForm<BibliographicFields>({
+    defaultValues: document,
+    onSubmit: async (values) => {
+      setSaveState('saving');
+      try {
+        await mutate(values);
+        // Only clear the dirty flag once the server accepted the save; on
+        // failure the edits stay dirty so the user can retry.
+        form.reset(values);
+        setSaveState('saved');
+      } catch {
+        // The mutation hook owns the error toast.
+        setSaveState('error');
+      }
+    },
+    explicitSave: true,
+  });
+
+  const isDirty = useFormIsDirty(form);
+
+  // A save invalidates the query and refetches the document; sync the form to
+  // the new server values once the user has no pending edits. While the form is
+  // dirty, keep their work (a background refetch must not clobber it).
+  useEffect(() => {
+    if (!isDirty) {
+      form.reset(document);
     }
-  };
+  }, [document, isDirty]);
 
-  const handleModalSave = (updatedFields: BibliographicFields) => {
-    const hasChanges = Object.keys(updatedFields).some(
-      key => updatedFields[key as keyof BibliographicFields] !== fields[key as keyof BibliographicFields]
-    );
-    
-    if (hasChanges) {
-      mutate({ ...updatedFields, version: fields.version + 1 });
+  const { showWarning, setShowWarning, confirmDiscard, cancelDiscard } = useUnsavedChanges(
+    isDirty,
+    {},
+  );
+
+  const title = useCphField(form, 'title');
+  const authors = useCphField(form, 'authors');
+  const pubYear = useCphField(form, 'pubYear');
+  const journal = useCphField(form, 'journal');
+  const volume = useCphField(form, 'volume');
+  const issue = useCphField(form, 'issue');
+  const pages = useCphField(form, 'pages');
+  const doi = useCphField(form, 'doi');
+
+  const handleModalSave = async (updated: BibliographicFields) => {
+    try {
+      await mutate(updated);
+    } catch {
+      // Keep the dialog open so the user can retry; the hook toasts the error.
+      return;
     }
     setIsModalOpen(false);
-    setLocalFields(null);
   };
 
   return (
-    <div data-testid="metadata-panel" className="bg-white rounded-lg shadow-sm p-6">
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-xl font-semibold text-gray-900">Bibliographic Metadata</h2>
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-        >
+    <div data-testid="metadata-panel" className="rounded-lg border border-cph-line bg-cph-paper-raised p-6">
+      <div className="mb-6 flex items-center justify-between">
+        <h2 className="text-xl font-semibold text-cph-ink">Bibliographic Metadata</h2>
+        <CphButton variant="primary" onClick={() => setIsModalOpen(true)}>
           Edit All
-        </button>
+        </CphButton>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Title</label>
-            <InlineEdit
-              field="title"
-              value={displayFields.title}
-              onSave={handleInlineSave}
-              placeholder="Enter title"
-            />
+      <form
+        className="cph-form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          void form.handleSubmit();
+        }}
+      >
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="space-y-4">
+            <CphField {...title.props} label="Title" />
+            <CphField {...authors.props} label="Authors" />
+            <CphField {...pubYear.props} label="Publication Year" />
+            <CphField {...journal.props} label="Journal" />
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Authors</label>
-            <InlineEdit
-              field="authors"
-              value={displayFields.authors}
-              onSave={handleInlineSave}
-              placeholder="Enter authors"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Publication Year</label>
-            <InlineEdit
-              field="pubYear"
-              value={displayFields.pubYear}
-              onSave={handleInlineSave}
-              placeholder="e.g., 2024"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Journal</label>
-            <InlineEdit
-              field="journal"
-              value={displayFields.journal}
-              onSave={handleInlineSave}
-              placeholder="Enter journal"
-            />
+          <div className="space-y-4">
+            <CphField {...volume.props} label="Volume" />
+            <CphField {...issue.props} label="Issue" />
+            <CphField {...pages.props} label="Pages" />
+            <CphField {...doi.props} label="DOI" />
           </div>
         </div>
 
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Volume</label>
-            <InlineEdit
-              field="volume"
-              value={displayFields.volume}
-              onSave={handleInlineSave}
-              placeholder="Enter volume"
-            />
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-cph-line pt-4">
+          <div className="flex items-center gap-3">
+            <CphSaveIndicator state={saveState} />
+            <span className="text-sm text-cph-ink-soft">Version: {document.version}</span>
           </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Issue</label>
-            <InlineEdit
-              field="issue"
-              value={displayFields.issue}
-              onSave={handleInlineSave}
-              placeholder="Enter issue"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Pages</label>
-            <InlineEdit
-              field="pages"
-              value={displayFields.pages}
-              onSave={handleInlineSave}
-              placeholder="e.g., 123-145"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">DOI</label>
-            <InlineEdit
-              field="doi"
-              value={displayFields.doi}
-              onSave={handleInlineSave}
-              placeholder="Enter DOI"
-            />
+          <div className="flex items-center gap-3">
+            {isDirty && <span className="text-sm text-cph-accent-dark">Unsaved changes</span>}
+            <CphButton variant="secondary" isDisabled={!isDirty} onClick={() => form.reset()}>
+              Reset
+            </CphButton>
+            <CphButton
+              variant="primary"
+              isDisabled={!isDirty}
+              onClick={(event) => {
+                event.preventDefault();
+                void form.handleSubmit();
+              }}
+            >
+              Save Changes
+            </CphButton>
           </div>
         </div>
-      </div>
+      </form>
 
-      <div className="mt-6 pt-4 border-t border-gray-200">
-        <div className="flex items-center justify-between text-sm text-gray-500">
-          <span>Version: {displayFields.version}</span>
-          {localFields && (
-            <span className="text-orange-600">Unsaved changes</span>
-          )}
-        </div>
-      </div>
-
-      <MetadataEditorModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        initialData={displayFields}
-        onSave={handleModalSave}
-      />
+      {isModalOpen && (
+        <MetadataEditorModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          initialData={document}
+          onSave={handleModalSave}
+        />
+      )}
 
       <CphDialog
         isOpen={showWarning}
@@ -215,16 +198,14 @@ export function MetadataPanel({ documentId }: MetadataPanelProps) {
         description="You have unsaved changes. Do you want to discard them?"
       >
         <div className="flex justify-end space-x-3">
-          <CphButton variant="text" onClick={() => setShowWarning(false)}>
+          <CphButton variant="text" onClick={cancelDiscard}>
             Cancel
           </CphButton>
-          {/* Interim: colophon #210 will add a dedicated destructive variant. */}
           <CphButton
-            variant="secondary"
-            className="text-cph-error"
+            variant="destructive"
             onClick={() => {
-              setShowWarning(false);
-              setLocalFields(null);
+              confirmDiscard();
+              form.reset();
             }}
           >
             Discard Changes

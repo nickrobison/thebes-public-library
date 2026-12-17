@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { FileText } from 'lucide-react'
+import { CphBadge, CphIcon, CphPanel } from '@nickrobison/colophon'
 import type { LibraryItem } from '../../types/library'
 
 export interface LibraryCardsProps {
@@ -10,6 +10,11 @@ export interface LibraryCardsProps {
   emptyMessage?: string
 }
 
+/**
+ * Card grid view of the library. Selection is controlled by the app; the card
+ * header is the navigation target and the card checkbox stops propagation so
+ * selecting a document never opens it.
+ */
 export function LibraryCards({
   items,
   selectedIds,
@@ -20,48 +25,55 @@ export function LibraryCards({
   const navigate = useNavigate()
 
   if (isLoading) {
-    return <p className="py-12 text-center text-sm text-slate-400">Loading…</p>
+    return <p className="py-cph-10 text-center text-sm text-cph-ink-faint">Loading…</p>
   }
 
   if (items.length === 0) {
-    return <p className="py-12 text-center text-sm text-slate-400">{emptyMessage}</p>
+    return <p className="py-cph-10 text-center text-sm text-cph-ink-faint">{emptyMessage}</p>
   }
 
   return (
-    <div data-testid="library-cards" className="card-view grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {items.map((item) => (
-        <article
-          key={item.id}
-          data-testid="library-card"
-          onClick={() => navigate({ to: '/library/$documentId', params: { documentId: item.id } })}
-          className={`cursor-pointer rounded-md border bg-white p-4 transition-shadow hover:shadow-md ${
-            selectedIds.has(item.id) ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200'
-          }`}
-        >
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              aria-label={`Select ${item.title}`}
-              data-testid="card-select"
-              checked={selectedIds.has(item.id)}
-              onClick={(event) => event.stopPropagation()}
-              onChange={() => onToggleSelect(item.id)}
-              className="mt-1 h-4 w-4 rounded border-slate-300"
-            />
-            <FileText className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />
-            <div className="min-w-0">
-              <h3 className="truncate text-sm font-semibold text-slate-900">{item.title}</h3>
-              <p className="mt-1 truncate text-sm text-slate-600">{item.authors || 'Unknown author'}</p>
-              <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
-                {item.publicationYear ? <span>{item.publicationYear}</span> : null}
-                <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
-                  {item.processingStatus}
-                </span>
+    <CphPanel heading="Library">
+      <div data-testid="library-cards" className="grid gap-cph-4 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((item) => (
+          <article
+            key={item.id}
+            data-testid="library-card"
+            data-selected={selectedIds.has(item.id) ? 'true' : undefined}
+            onClick={() => navigate({ to: '/library/$documentId', params: { documentId: item.id } })}
+            className={`cursor-pointer rounded-cph-sm border border-cph-line bg-cph-paper-raised p-cph-4 transition-shadow ${
+              selectedIds.has(item.id)
+                ? 'border-cph-ink shadow-cph-l1'
+                : 'shadow-none hover:shadow-cph-l1'
+            }`}
+          >
+            <div className="flex items-start gap-cph-3">
+              <input
+                type="checkbox"
+                aria-label={`Select ${item.title}`}
+                data-testid="card-select"
+                checked={selectedIds.has(item.id)}
+                onClick={(event) => event.stopPropagation()}
+                onChange={() => onToggleSelect(item.id)}
+                className="mt-1 h-4 w-4 shrink-0 rounded border-cph-line-dark"
+              />
+              <CphIcon name="book" size={20} aria-label={item.title} />
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-semibold text-cph-ink">{item.title}</h3>
+                <p className="mt-cph-1 truncate text-sm text-cph-ink-soft">
+                  {item.authors || 'Unknown author'}
+                </p>
+                <div className="mt-cph-2 flex items-center gap-cph-2 text-xs text-cph-ink-faint">
+                  {item.publicationYear ? <span>{item.publicationYear}</span> : null}
+                  <CphBadge tone={item.processingStatus === 'COMPLETED' ? 'sage' : 'neutral'}>
+                    {item.processingStatus}
+                  </CphBadge>
+                </div>
               </div>
             </div>
-          </div>
-        </article>
-      ))}
-    </div>
+          </article>
+        ))}
+      </div>
+    </CphPanel>
   )
 }

@@ -34,3 +34,12 @@ body {
 .tpl-workspace {
   height: calc(100vh - var(--tpl-topbar-h));
 }
+
+/* colophon-pdf's prefs shell is a plain block; the reader composes its toolbar
+   and stage as a full-height flex column inside the viewer. */
+.cph-pdf-viewer__shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}

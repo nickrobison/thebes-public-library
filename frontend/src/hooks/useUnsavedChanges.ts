@@ -1,20 +1,38 @@
 "use client";
 
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
+import { useBlocker } from '@tanstack/react-router';
 
 interface UnsavedChangesOptions {
-  onBeforeUnload?: (event: BeforeUnloadEvent) => string | void;
+  /**
+   * Accepted for API compatibility. Navigation is always held behind the
+   * unsaved-changes overlay until the user confirms discarding, so the
+   * callback is not consulted.
+   */
   onRouteChange?: (to: string) => boolean;
 }
 
+/**
+ * Tracks unsaved changes and guards navigation.
+ *
+ * Tab/window close is guarded with the native `beforeunload` event. In-app
+ * navigation is held by TanStack Router's `useBlocker` until the user confirms
+ * discarding the changes, so the browser never silently leaves a dirty form.
+ *
+ * The hook must be used inside a router (`<RouterProvider>`), matching where the
+ * metadata panel is mounted.
+ */
 export function useUnsavedChanges(
   hasUnsavedChanges: boolean,
-  options: UnsavedChangesOptions = {}
+  options: UnsavedChangesOptions = {},
 ) {
   const [showWarning, setShowWarning] = useState(false);
-  const lastPathRef = useRef<string>(
-    typeof window !== 'undefined' ? window.location.pathname : ''
-  );
+
+  const blocker = useBlocker({
+    shouldBlockFn: () => hasUnsavedChanges,
+    enableBeforeUnload: false,
+    withResolver: true,
+  });
 
   useEffect(() => {
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -25,58 +43,48 @@ export function useUnsavedChanges(
       }
     };
 
-    const handleRouteChange = (to: string) => {
-      if (hasUnsavedChanges && options.onRouteChange) {
-        const shouldProceed = options.onRouteChange(to);
-        if (!shouldProceed) {
-          setShowWarning(true);
-          return false;
-        }
-      }
-      return true;
-    };
-
-    // Add beforeunload listener
     window.addEventListener('beforeunload', handleBeforeUnload);
-
-    // Store original pushState and replaceState
-    const originalPushState = history.pushState;
-    const originalReplaceState = history.replaceState;
-
-    // Override pushState and replaceState to detect route changes
-    history.pushState = function(...args) {
-      const result = originalPushState.apply(this, args);
-      if (args[2] !== lastPathRef.current) {
-        lastPathRef.current = args[2] as string;
-        handleRouteChange(args[2] as string);
-      }
-      return result;
-    };
-
-    history.replaceState = function(...args) {
-      const result = originalReplaceState.apply(this, args);
-      if (args[2] !== lastPathRef.current) {
-        lastPathRef.current = args[2] as string;
-        handleRouteChange(args[2] as string);
-      }
-      return result;
-    };
-
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
-      history.pushState = originalPushState;
-      history.replaceState = originalReplaceState;
     };
-  }, [hasUnsavedChanges, options.onRouteChange]);
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
+    if (blocker.status === 'blocked') {
+      setShowWarning(true);
+    }
+  }, [blocker.status]);
 
   const confirmDiscard = () => {
     setShowWarning(false);
+    blocker.proceed?.();
     return true;
+  };
+
+  const cancelDiscard = () => {
+    setShowWarning(false);
+    blocker.reset?.();
+  };
+
+  // `setShowWarning` is exposed for callers that own the overlay (e.g. the
+  // editor modal's close guard). Closing it re-runs the blocker so a pending
+  // navigation is not lost.
+  const setShowWarningExternal = (open: boolean) => {
+    if (open) {
+      setShowWarning(true);
+      return;
+    }
+    if (blocker.status === 'blocked') {
+      cancelDiscard();
+    } else {
+      setShowWarning(false);
+    }
   };
 
   return {
     showWarning,
-    setShowWarning,
-    confirmDiscard
+    setShowWarning: setShowWarningExternal,
+    confirmDiscard,
+    cancelDiscard,
   };
 }
