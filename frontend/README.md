@@ -6,23 +6,14 @@ built on the [colophon](https://github.com/nickrobison/colophon) design system.
 ## Prerequisites
 
 The colophon design-system packages (`@nickrobison/colophon`, `-forms`,
-`-table`, `-pdf`) are consumed from source via pnpm `link:` dependencies, which
-resolve to `../../colophon/packages/*` — i.e. the colophon repo must be cloned
-**as a sibling directory** of this repo:
-
-```
-parent/
-├── colophon/                  # github.com/nickrobison/colophon
-└── thebes-public-library/     # this repo
-```
-
+`-table`, `-pdf`) are consumed from npm (`^0.1.1`, currently `0.1.1`).
 Colophon requires React 19 (its peer dependency is `^19`), which is why this
 frontend pins React 19.
 
 ## Setup
 
 ```bash
-pnpm install          # from frontend/ (creates the link: symlinks)
+pnpm install          # from frontend/ (installs npm deps + colophon 0.1.1)
 npm run dev           # Vite dev server on :3000 (proxies /api → :8080)
 ```
 
@@ -39,7 +30,3 @@ npm run dev           # Vite dev server on :3000 (proxies /api → :8080)
 
 - The port (3000) is pinned in `vite.config.mts`, the backend's CORS
   allow-list, and `playwright.config.ts` — change all three together.
-- `vitest.config.ts` resolves `react`/`react-dom` to this package's installs
-  and inlines the linked colophon sources so all packages share one React
-  instance (removing the aliases breaks the table/pdf tests with a
-  duplicate-React `useRef` crash).
