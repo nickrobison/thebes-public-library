@@ -2,3 +2,10 @@ allowBuilds:
   canvas: true
   esbuild: true
   msw: true
+minimumReleaseAgeExclude:
+  - '@nickrobison/colophon-forms@0.1.1 || 0.2.0 || 0.2.1'
+  - '@nickrobison/colophon-pdf@0.1.1 || 0.2.0 || 0.2.1'
+  - '@nickrobison/colophon-table@0.1.1 || 0.2.0 || 0.2.1'
+  - '@nickrobison/colophon@0.1.1 || 0.2.0 || 0.2.1'
+  - '@nickrobison/colophon-config@0.2.0 || 0.2.1'
+  - '@nickrobison/colophon-notifications@0.2.0 || 0.2.1'
