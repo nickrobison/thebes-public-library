@@ -9,17 +9,23 @@ importers:
   .:
     dependencies:
       '@nickrobison/colophon':
-        specifier: ^0.1.1
-        version: 0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.2.1
+        version: 0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@nickrobison/colophon-config':
+        specifier: ^0.2.1
+        version: 0.2.1(react@19.3.1)
       '@nickrobison/colophon-forms':
-        specifier: ^0.1.1
-        version: 0.1.1(@nickrobison/colophon@0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.2.1
+        version: 0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@nickrobison/colophon@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@nickrobison/colophon-notifications':
+        specifier: ^0.2.1
+        version: 0.2.1(@nickrobison/colophon@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@nickrobison/colophon-pdf':
-        specifier: ^0.1.1
-        version: 0.1.1(@nickrobison/colophon-forms@0.1.1(@nickrobison/colophon@0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@nickrobison/colophon@0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.2.1
+        version: 0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@nickrobison/colophon-forms@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@nickrobison/colophon@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@nickrobison/colophon@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@nickrobison/colophon-table':
-        specifier: ^0.1.1
-        version: 0.1.1(@nickrobison/colophon@0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.2.1
+        version: 0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@nickrobison/colophon@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-dialog':
         specifier: ^1.1.6
         version: 1.3.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -643,31 +649,47 @@ packages:
     resolution: {integrity: sha512-VVPPgHyQ6ShqnrmDWuxjmUIsO9gWyOZFmuOfLd9LfBGQJwZfy0gvv9pbHSJuoFNIYC7ZDX9aoFwowjcdSC4E8w==}
     engines: {node: '>=18'}
 
-  '@nickrobison/colophon-forms@0.1.1':
-    resolution: {integrity: sha512-YK0xX61FK+JBQR8vTYXZgvfV1GWXKi11YN7/Fhm58OMDAk4GQ9KJmHBhhpDC0ZoGr6fbFPyJ1kn6JN7hdbdR+A==}
+  '@nickrobison/colophon-config@0.2.1':
+    resolution: {integrity: sha512-Aw7euadc/gUFdRdwvVtvfJzULSUHwaRW9bzrr/g5s+IzZiaoWtso5Fmp78scSiPH+46eQKYJBx1PInTH0qFGpg==}
     peerDependencies:
-      '@nickrobison/colophon': 0.1.1
+      react: ^19.0.0
+
+  '@nickrobison/colophon-forms@0.2.1':
+    resolution: {integrity: sha512-UNzGnZnISiGf/lRU4yQytpxr5//i3BRebkJeaTJ4V4EY7YEruhj7RgdWvE+YSyWs1tVM5sE9zry2bT6t09I/XQ==}
+    peerDependencies:
+      '@nickrobison/colophon': 0.2.1
+      '@nickrobison/colophon-config': 0.2.1
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@nickrobison/colophon-pdf@0.1.1':
-    resolution: {integrity: sha512-wOFAiOnhzCnF38pBxMrqMqLQX/5JnDguyfuOdKc4h2/UAbna22k2GcrZ3N45amRpY+q+uODT5raitze6swJA5w==}
+  '@nickrobison/colophon-notifications@0.2.1':
+    resolution: {integrity: sha512-HHBPYjBoiMQAQ+m3xs9XTL2hT5faIYkcllmYHEMM5qy93sjcV5Y9j9H14QIjRlwFk+bWGbb95IvfOPITCDb5nQ==}
     peerDependencies:
-      '@nickrobison/colophon': 0.1.1
-      '@nickrobison/colophon-forms': 0.1.1
+      '@nickrobison/colophon': 0.2.1
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@nickrobison/colophon-table@0.1.1':
-    resolution: {integrity: sha512-+qnN3AUqzuVip/rJgfVbwY93u06QcujYMu0QwLQblXVZG7Alm2H4WOZjGYgsEhLjWdbsUmh8G8jU0T3OTNAjNg==}
+  '@nickrobison/colophon-pdf@0.2.1':
+    resolution: {integrity: sha512-JOBYD6adTtk5tCmEQvrViGi/qO+8AfyozKo9m7w8jPJU8UO4KIzzNCk6L23X7BK90wvC/Ae3LBOv1MjF7FRXjg==}
     peerDependencies:
-      '@nickrobison/colophon': 0.1.1
+      '@nickrobison/colophon': 0.2.1
+      '@nickrobison/colophon-config': 0.2.1
+      '@nickrobison/colophon-forms': 0.2.1
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@nickrobison/colophon@0.1.1':
-    resolution: {integrity: sha512-AaHvzTu9Y79LZP5EZHb7gWCr7HCzIg+j/6U3AgpqwbSAFnmV2Tfq4KFG5xeRxuD6IVZjPmbJt6TZ7oUWlEvcdw==}
+  '@nickrobison/colophon-table@0.2.1':
+    resolution: {integrity: sha512-kegSscU3HEYmY4sQd9Mh/yOh3y3mMba5GUILUCl9zRVK6l3cKWF9ySTPrl53GSTMB/w9BR2yj6soIjrtJKNCVQ==}
     peerDependencies:
+      '@nickrobison/colophon': 0.2.1
+      '@nickrobison/colophon-config': 0.2.1
+      react: ^19.0.0
+      react-dom: ^19.0.0
+
+  '@nickrobison/colophon@0.2.1':
+    resolution: {integrity: sha512-ozSX6OzFl3/0VyFIR4bcKn/j8rmKn6dDZhKqW+mjmwb5CAbXK/uQioPy5vEQjOMOkl6TD7J/G7H931AjmH9Sdg==}
+    peerDependencies:
+      '@nickrobison/colophon-config': 0.2.1
       react: ^19.0.0
       react-dom: ^19.0.0
 
@@ -1765,6 +1787,10 @@ packages:
     resolution: {integrity: sha512-LOHxIOaPYdHlJRtCQfDIVZtfw/ufM8+rVj649RIHzcm/vGwQRXFt6OPqIFWsm2XEMrNIEtWR64sY1LEKD2vAOA==}
     engines: {node: '>=4.0.0'}
 
+  deepmerge-ts@8.0.2:
+    resolution: {integrity: sha512-uqbvqLUMrc6p0MO+WBRtTxY55hmyh94WRwI5a++PZe54X+bfVh59FSN7uWCBCW1CCVjzjnrwzfI8zidE2obMMw==}
+    engines: {node: '>=16.9.0'}
+
   dequal@2.0.3:
     resolution: {integrity: sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA==}
     engines: {node: '>=6'}
@@ -1892,6 +1918,9 @@ packages:
 
   ieee754@1.2.1:
     resolution: {integrity: sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA==}
+
+  immer@10.2.0:
+    resolution: {integrity: sha512-d/+XTN3zfODyjr89gM3mPq1WNX2B8pYsu7eORitdwyA2sBubnTl3laYlBk4sXY5FUa5qTZGBDPJICVbvqzjlbw==}
 
   indent-string@4.0.0:
     resolution: {integrity: sha512-EdDDZu4A2OyIK7Lr/2zG+w5jmbuk1DVBnEwREQvBzspBJkCEbRa8GxU1lghYcaGJCnRWibjDXlq779X1/y5xwg==}
@@ -2378,6 +2407,16 @@ packages:
     peerDependencies:
       react: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
       react-dom: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
+
+  sonner@2.0.8:
+    resolution: {integrity: sha512-UM/ByIoFra8yzV75n1o0Puu0bw5U/9UNnDacrJNspekBewIfsQ3D6ez1nvlWpt7aTsO6rujQtifBpycwIivqlg==}
+    peerDependencies:
+      '@types/react': ^18.0.0 || ^19.0.0
+      react: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
+      react-dom: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   source-map-js@1.3.0:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
@@ -3299,9 +3338,17 @@ snapshots:
       outvariant: 1.4.3
       strict-event-emitter: 0.5.1
 
-  '@nickrobison/colophon-forms@0.1.1(@nickrobison/colophon@0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@nickrobison/colophon-config@0.2.1(react@19.3.1)':
     dependencies:
-      '@nickrobison/colophon': 0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      deepmerge-ts: 8.0.2
+      immer: 10.2.0
+      react: 19.3.1
+      zod: 4.6.7
+
+  '@nickrobison/colophon-forms@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@nickrobison/colophon@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@nickrobison/colophon': 0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@nickrobison/colophon-config': 0.2.1(react@19.3.1)
       '@tanstack/react-form': 1.33.6(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react: 1.92.0(@types/react@19.3.4)(react@19.3.1)
       react: 19.3.1
@@ -3312,39 +3359,56 @@ snapshots:
       - '@tanstack/react-start'
       - '@types/react'
 
-  '@nickrobison/colophon-pdf@0.1.1(@nickrobison/colophon-forms@0.1.1(@nickrobison/colophon@0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@nickrobison/colophon@0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@nickrobison/colophon-notifications@0.2.1(@nickrobison/colophon@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@embedpdf/engine': 3.6.0
-      '@embedpdf/react': 3.6.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@nickrobison/colophon': 0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@nickrobison/colophon-forms': 0.1.1(@nickrobison/colophon@0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@nickrobison/colophon': 0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react: 1.92.0(@types/react@19.3.4)(react@19.3.1)
       react: 19.3.1
       react-aria-components: 1.23.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-dom: 19.3.1(react@19.3.1)
+      sonner: 2.0.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     transitivePeerDependencies:
       - '@types/react'
 
-  '@nickrobison/colophon-table@0.1.1(@nickrobison/colophon@0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@nickrobison/colophon-pdf@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@nickrobison/colophon-forms@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@nickrobison/colophon@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@nickrobison/colophon@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@nickrobison/colophon': 0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@embedpdf/engine': 3.6.0
+      '@embedpdf/react': 3.6.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@nickrobison/colophon': 0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@nickrobison/colophon-config': 0.2.1(react@19.3.1)
+      '@nickrobison/colophon-forms': 0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@nickrobison/colophon@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      lucide-react: 1.92.0(@types/react@19.3.4)(react@19.3.1)
+      react: 19.3.1
+      react-aria-components: 1.23.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react-dom: 19.3.1(react@19.3.1)
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - '@types/react'
+
+  '@nickrobison/colophon-table@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@nickrobison/colophon@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@nickrobison/colophon': 0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@nickrobison/colophon-config': 0.2.1(react@19.3.1)
       '@tanstack/react-table': 9.3.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react: 1.92.0(@types/react@19.3.4)(react@19.3.1)
       react: 19.3.1
       react-aria-components: 1.23.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-dom: 19.3.1(react@19.3.1)
+      zod: 4.6.7
     transitivePeerDependencies:
       - '@types/react'
 
-  '@nickrobison/colophon@0.1.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@nickrobison/colophon@0.2.1(@nickrobison/colophon-config@0.2.1(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@fontsource/ibm-plex-mono': 5.3.2
       '@fontsource/inter': 5.3.2
       '@fontsource/newsreader': 5.3.1
+      '@nickrobison/colophon-config': 0.2.1(react@19.3.1)
       lucide-react: 1.92.0(@types/react@19.3.4)(react@19.3.1)
       react: 19.3.1
       react-aria-components: 1.23.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-dom: 19.3.1(react@19.3.1)
+      zod: 4.6.7
     transitivePeerDependencies:
       - '@types/react'
 
@@ -4326,6 +4390,8 @@ snapshots:
   deep-extend@0.6.0:
     optional: true
 
+  deepmerge-ts@8.0.2: {}
+
   dequal@2.0.3: {}
 
   detect-libc@2.1.2: {}
@@ -4450,6 +4516,8 @@ snapshots:
 
   ieee754@1.2.1:
     optional: true
+
+  immer@10.2.0: {}
 
   indent-string@4.0.0: {}
 
@@ -4947,6 +5015,13 @@ snapshots:
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
+
+  sonner@2.0.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    optionalDependencies:
+      '@types/react': 19.3.4
 
   source-map-js@1.3.0: {}
 

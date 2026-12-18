@@ -23,10 +23,12 @@
     "react-dom": "^19.0.0",
     "react-pdf": "^9.1.0",
     "sonner": "^1.0.0",
-    "@nickrobison/colophon": "^0.1.1",
-    "@nickrobison/colophon-forms": "^0.1.1",
-    "@nickrobison/colophon-table": "^0.1.1",
-    "@nickrobison/colophon-pdf": "^0.1.1"
+    "@nickrobison/colophon": "^0.2.1",
+    "@nickrobison/colophon-config": "^0.2.1",
+    "@nickrobison/colophon-forms": "^0.2.1",
+    "@nickrobison/colophon-notifications": "^0.2.1",
+    "@nickrobison/colophon-table": "^0.2.1",
+    "@nickrobison/colophon-pdf": "^0.2.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
