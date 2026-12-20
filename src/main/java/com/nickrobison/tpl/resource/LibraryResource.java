@@ -1,12 +1,14 @@
 package com.nickrobison.tpl.resource;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.model.Artifact;
 import com.nickrobison.tpl.model.ArtifactState;
+import com.nickrobison.tpl.model.Artifact_;
 import com.nickrobison.tpl.model.Document;
+import com.nickrobison.tpl.model.Document_;
 import com.nickrobison.tpl.storage.Storage;
 import com.nickrobison.tpl.temp.TempInput;
 import com.nickrobison.tpl.workflow.WorkflowJob;
+import com.nickrobison.tpl.workflow.WorkflowJob_;
 import com.nickrobison.tpl.workflow.WorkflowPayload;
 import com.nickrobison.tpl.workflow.WorkflowStatus;
 import com.nickrobison.tpl.workflow.WorkflowType;
@@ -17,6 +19,7 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 import org.jboss.resteasy.reactive.RestForm;
 import org.jboss.resteasy.reactive.multipart.FileUpload;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -78,7 +81,7 @@ public class LibraryResource {
         Set<String> allowed = Set.of("title", "authors", "publicationYear", "pubYear", "processingStatus", "createdAt");
         String field = allowed.contains(sortField) ? sortField : "createdAt";
         boolean desc = sortDir.equalsIgnoreCase("desc");
-        List<Document> allDocs = Document.listAll();
+        List<Document> allDocs = Document_.repo().listAll();
         // Retrieve the full sorted list and paginate in memory.
         // Sufficient for the ~10k document corpus targeted in Phase 3; revisit with
         // keyset pagination if the corpus outgrows a single-page sort.
@@ -95,7 +98,7 @@ public class LibraryResource {
         if (cursor != null && !cursor.isEmpty()) {
             Document cursorDoc = null;
             try {
-                cursorDoc = Document.findById(UUID.fromString(cursor));
+                cursorDoc = Document_.repo().findById(UUID.fromString(cursor));
             } catch (IllegalArgumentException ignored) {
                 cursorDoc = null;
             }
@@ -132,7 +135,7 @@ public class LibraryResource {
     @GET
     @Path("/documents/{id}")
     public Response getDocument(@PathParam("id") UUID docId) {
-        Document d = Document.findById(docId);
+        Document d = Document_.repo().findById(docId);
         if (d == null)
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of(ERROR, DOCUMENT_NOT_FOUND))
@@ -151,10 +154,11 @@ public class LibraryResource {
         resp.put("createdAt", d.createdAt);
         resp.put("updatedAt", d.updatedAt);
 
-        Artifact preferred =
-                Artifact.find("documentId = ?1 AND isPreferred = true", docId).firstResult();
+        Artifact preferred = Artifact_.repo()
+                .find("documentId = ?1 AND isPreferred = true", docId)
+                .firstResult();
         resp.put("preferredArtifactId", preferred != null ? preferred.id.toString() : null);
-        resp.put("artifacts", toArtifactDtos(Artifact.list("documentId = ?1", docId)));
+        resp.put("artifacts", toArtifactDtos(Artifact_.repo().list("documentId = ?1", docId)));
         return Response.ok(resp).build();
     }
 
@@ -165,7 +169,7 @@ public class LibraryResource {
     @Transactional
     public Response updateDocument(
             @PathParam("id") UUID docId, @HeaderParam("If-Match") String ifMatch, Map<String, Object> payload) {
-        Document existing = Document.findById(docId);
+        Document existing = Document_.repo().findById(docId);
         if (existing == null)
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of(ERROR, DOCUMENT_NOT_FOUND))
@@ -220,7 +224,7 @@ public class LibraryResource {
     @GET
     @Path("/documents/{id}/artifacts")
     public Response getArtifacts(@PathParam("id") UUID docId) {
-        return Response.ok(toArtifactDtos(Artifact.list("documentId = ?1", docId)))
+        return Response.ok(toArtifactDtos(Artifact_.repo().list("documentId = ?1", docId)))
                 .build();
     }
 
@@ -246,7 +250,7 @@ public class LibraryResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Transactional
     public Response addArtifact(@PathParam("id") UUID docId, @RestForm FileUpload file) throws Exception {
-        Document document = Document.findById(docId);
+        Document document = Document_.repo().findById(docId);
         if (document == null) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of(ERROR, DOCUMENT_NOT_FOUND))
@@ -277,7 +281,8 @@ public class LibraryResource {
     @GET
     @Path("/documents/{id}/processing-history")
     public Response getProcessingHistory(@PathParam("id") UUID docId) {
-        List<WorkflowJob> jobs = WorkflowJob.find("payload LIKE ?1", "%\"" + docId.toString() + "\"%")
+        List<WorkflowJob> jobs = WorkflowJob_.repo()
+                .find("payload LIKE ?1", "%\"" + docId.toString() + "\"%")
                 .list();
         List<Map<String, Object>> result = new ArrayList<>();
         for (WorkflowJob j : jobs) {
@@ -305,7 +310,7 @@ public class LibraryResource {
     @Path("/artifacts/{artifactId}/content")
     @Produces("application/pdf")
     public Response getArtifactContent(@PathParam("artifactId") UUID artifactId) {
-        Artifact artifact = Artifact.findById(artifactId);
+        Artifact artifact = Artifact_.repo().findById(artifactId);
         if (artifact == null) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of(ERROR, "Artifact not found"))

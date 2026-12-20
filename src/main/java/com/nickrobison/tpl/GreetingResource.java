@@ -1,7 +1,7 @@
 package com.nickrobison.tpl;
 
 import com.nickrobison.tpl.metrics.ImportMetrics;
-import com.nickrobison.tpl.workflow.WorkflowJob;
+import com.nickrobison.tpl.workflow.WorkflowJob_;
 import com.nickrobison.tpl.workflow.WorkflowStatus;
 import com.nickrobison.tpl.workflow.WorkflowType;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -53,10 +53,12 @@ public class GreetingResource {
         try {
             imports.put(
                     "pending",
-                    WorkflowJob.count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.PENDING));
+                    WorkflowJob_.repo()
+                            .count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.PENDING));
             imports.put(
                     "failed",
-                    WorkflowJob.count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.FAILED));
+                    WorkflowJob_.repo()
+                            .count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.FAILED));
         } catch (Exception e) {
             imports.put("pending", "unknown");
             imports.put("failed", "unknown");

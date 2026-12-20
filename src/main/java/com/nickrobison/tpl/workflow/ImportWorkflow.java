@@ -1,6 +1,5 @@
 package com.nickrobison.tpl.workflow;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.checksum.Blake3Checksum;
 import com.nickrobison.tpl.metrics.ImportMetrics;
 import com.nickrobison.tpl.search.FTSEntry;
@@ -16,6 +15,7 @@ import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.jboss.logging.Logger;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;

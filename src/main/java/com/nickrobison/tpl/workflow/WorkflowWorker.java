@@ -58,11 +58,13 @@ public class WorkflowWorker {
 
     @Transactional
     List<UUID> queuedJobIds() {
-        List<WorkflowJob> queued = WorkflowJob.find(
+        List<WorkflowJob> queued = WorkflowJob_.repo()
+                .find(
                         "status = ?1 and (type = ?2 or type = ?3) order by submittedAt asc",
                         WorkflowStatus.PENDING,
                         WorkflowType.IMPORT_SINGLE,
                         WorkflowType.ADD_ARTIFACT)
+                .pages()
                 .page(0, BATCH_SIZE)
                 .list();
         return queued.stream().map(job -> job.id).toList();

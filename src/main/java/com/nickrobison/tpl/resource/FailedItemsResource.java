@@ -1,6 +1,7 @@
 package com.nickrobison.tpl.resource;
 
 import com.nickrobison.tpl.workflow.WorkflowJob;
+import com.nickrobison.tpl.workflow.WorkflowJob_;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -30,7 +31,7 @@ public class FailedItemsResource {
     @Path("/imports/{id}")
     @Produces(MediaType.APPLICATION_JSON)
     public Response getImport(@PathParam("id") UUID id) {
-        WorkflowJob job = WorkflowJob.findById(id);
+        WorkflowJob job = WorkflowJob_.repo().findById(id);
         if (job == null) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of("error", "Import not found"))

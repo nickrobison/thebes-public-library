@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.nickrobison.tpl.model.Artifact;
 import com.nickrobison.tpl.model.ArtifactState;
+import com.nickrobison.tpl.model.Artifact_;
 import com.nickrobison.tpl.model.Document;
+import com.nickrobison.tpl.model.Document_;
 import com.nickrobison.tpl.search.LibraryIndex;
 import com.nickrobison.tpl.storage.Storage;
 import com.nickrobison.tpl.temp.TempInput;
@@ -89,7 +91,8 @@ public class WorkflowJobRunnerIT {
 
     private static WorkflowJob loadJob(UUID id) {
         try {
-            return QuarkusTransaction.requiringNew().call(() -> WorkflowJob.findById(id));
+            return QuarkusTransaction.requiringNew()
+                    .call(() -> WorkflowJob_.repo().findById(id));
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -122,7 +125,7 @@ public class WorkflowJobRunnerIT {
     public void claimRejectsNonPending() {
         WorkflowJob job = newJob("{}");
         assertTrue(runner.claim(job.id));
-        assertEquals(WorkflowStatus.RUNNING, WorkflowJob.findById(job.id).status);
+        assertEquals(WorkflowStatus.RUNNING, WorkflowJob_.repo().findById(job.id).status);
 
         // Second claim loses the race.
         assertFalse(runner.claim(job.id));
@@ -145,11 +148,12 @@ public class WorkflowJobRunnerIT {
         assertNotNull(done.completedAt);
 
         // Regression: COMPLETED must not fire with a document/artifact silently missing.
-        Artifact artifact = Artifact.find("importProvenanceJson LIKE ?1", "%\"" + job.id + "\"%")
+        Artifact artifact = Artifact_.repo()
+                .find("importProvenanceJson LIKE ?1", "%\"" + job.id + "\"%")
                 .firstResult();
         assertNotNull(artifact, "COMPLETED job must persist an artifact with this job's provenance");
         assertEquals(ArtifactState.AVAILABLE, artifact.status);
-        Document doc = Document.findById(artifact.documentId);
+        Document doc = Document_.repo().findById(artifact.documentId);
         assertNotNull(doc);
         assertEquals("sample.pdf", doc.title);
         // Temp input cleanup contract: successful imports remove staged bytes.
@@ -170,7 +174,8 @@ public class WorkflowJobRunnerIT {
         assertNotNull(done);
         assertEquals(WorkflowStatus.COMPLETED, done.status);
 
-        Artifact artifact = Artifact.find("importProvenanceJson LIKE ?1", "%\"" + job.id + "\"%")
+        Artifact artifact = Artifact_.repo()
+                .find("importProvenanceJson LIKE ?1", "%\"" + job.id + "\"%")
                 .firstResult();
         assertNotNull(artifact);
         waitForSearch(artifact.documentId, token);
@@ -193,7 +198,7 @@ public class WorkflowJobRunnerIT {
                 failed.failureReason.contains("PDF validation failed") || failed.failureReason.contains("VALIDATION"),
                 failed.failureReason);
 
-        long artifacts = Artifact.count("importProvenanceJson LIKE ?1", "%\"" + job.id + "\"%");
+        long artifacts = Artifact_.repo().count("importProvenanceJson LIKE ?1", "%\"" + job.id + "\"%");
         assertEquals(0, artifacts, "validation failure must not expose a partial artifact");
         // Temp input cleanup contract: terminal failures remove staged bytes.
         assertThrows(RuntimeException.class, () -> tempInput.load(ref));
@@ -211,7 +216,7 @@ public class WorkflowJobRunnerIT {
         assertEquals(WorkflowStatus.FAILED, failed.status);
         assertNotNull(failed.failureReason);
         assertTrue(failed.failureReason.contains("tempInputRef"), failed.failureReason);
-        assertEquals(0, Artifact.count("importProvenanceJson LIKE ?1", "%\"" + job.id + "\"%"));
+        assertEquals(0, Artifact_.repo().count("importProvenanceJson LIKE ?1", "%\"" + job.id + "\"%"));
     }
 
     @Test
@@ -276,7 +281,7 @@ public class WorkflowJobRunnerIT {
         assertEquals(WorkflowStatus.COMPLETED, done.status);
         assertEquals(WorkflowStage.COMPLETED.name(), done.currentStage);
         // Resumed from TEXT_EXTRACTION: storage must not create a second document.
-        assertEquals(1, Document.count("title = ?1", "resumed.pdf"));
+        assertEquals(1, Document_.repo().count("title = ?1", "resumed.pdf"));
         waitForSearch(documentId, token);
     }
 
@@ -329,14 +334,14 @@ public class WorkflowJobRunnerIT {
         assertEquals(WorkflowStage.COMPLETED.name(), done.currentStage);
         assertEquals(
                 1,
-                Document.count("title = ?1", "storage-resume.pdf"),
+                Document_.repo().count("title = ?1", "storage-resume.pdf"),
                 "resume from STORAGE must not duplicate the document");
         assertEquals(
                 1,
-                Artifact.count("importProvenanceJson LIKE ?1", "%\"" + jobId + "\"%"),
+                Artifact_.repo().count("importProvenanceJson LIKE ?1", "%\"" + jobId + "\"%"),
                 "resume from STORAGE must not duplicate the artifact");
 
-        Artifact artifact = Artifact.findById(artifactId);
+        Artifact artifact = Artifact_.repo().findById(artifactId);
         assertNotNull(artifact);
         assertEquals(documentId, artifact.documentId);
         assertEquals(ArtifactState.AVAILABLE, artifact.status);

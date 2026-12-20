@@ -21,7 +21,7 @@ public class WorkflowFailureRecorder {
 
     public void recordFailure(UUID jobId, String failureMessage) {
         QuarkusTransaction.requiringNew().run(() -> {
-            WorkflowJob job = WorkflowJob.findById(jobId);
+            WorkflowJob job = WorkflowJob_.repo().findById(jobId);
             if (job == null) {
                 return;
             }

@@ -1,6 +1,7 @@
 package com.nickrobison.tpl.model;
 
-import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
+import io.quarkus.data.hibernate.ManagedEntity;
+import io.quarkus.data.hibernate.ManagedRepository;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -10,7 +11,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "documents")
-public class Document extends PanacheEntityBase {
+public class Document implements ManagedEntity.CustomId {
     @Id
     public UUID id = UUID.randomUUID();
 
@@ -26,4 +27,6 @@ public class Document extends PanacheEntityBase {
     public Instant createdAt;
     public Instant updatedAt;
     public String processingStatus = "PENDING";
+
+    public interface Repo extends ManagedRepository.CustomId<Document, UUID> {}
 }

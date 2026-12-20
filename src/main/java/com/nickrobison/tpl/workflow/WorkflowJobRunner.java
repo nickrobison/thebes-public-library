@@ -30,7 +30,7 @@ public class WorkflowJobRunner {
     /** Moves the job out of the queue. Returns false if another worker won the race. */
     @Transactional
     public boolean claim(UUID jobId) {
-        WorkflowJob job = WorkflowJob.findById(jobId);
+        WorkflowJob job = WorkflowJob_.repo().findById(jobId);
         if (job == null || job.status != WorkflowStatus.PENDING) {
             return false;
         }
