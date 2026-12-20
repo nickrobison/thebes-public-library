@@ -30,6 +30,9 @@ public class LibraryResource {
 
     private final Storage storage;
     private final TempInput tempInput;
+    private static final String ERROR = "error";
+    private static final String DOCUMENT_NOT_FOUND = "Document not found";
+
     private final ObjectMapper objectMapper;
 
     public LibraryResource(Storage storage, TempInput tempInput, ObjectMapper objectMapper) {
@@ -132,7 +135,7 @@ public class LibraryResource {
         Document d = Document.findById(docId);
         if (d == null)
             return Response.status(Response.Status.NOT_FOUND)
-                    .entity(Map.of("error", "Document not found"))
+                    .entity(Map.of(ERROR, DOCUMENT_NOT_FOUND))
                     .build();
         Map<String, Object> resp = new HashMap<>();
         resp.put("id", d.id.toString());
@@ -165,7 +168,7 @@ public class LibraryResource {
         Document existing = Document.findById(docId);
         if (existing == null)
             return Response.status(Response.Status.NOT_FOUND)
-                    .entity(Map.of("error", "Document not found"))
+                    .entity(Map.of(ERROR, DOCUMENT_NOT_FOUND))
                     .build();
         int expectedVersion = 1;
         if (ifMatch != null && !ifMatch.isEmpty()) {
@@ -173,7 +176,7 @@ public class LibraryResource {
                 expectedVersion = Integer.parseInt(ifMatch);
             } catch (NumberFormatException e) {
                 return Response.status(Response.Status.BAD_REQUEST)
-                        .entity(Map.of("error", "Invalid If-Match version"))
+                        .entity(Map.of(ERROR, "Invalid If-Match version"))
                         .build();
             }
         }
@@ -184,15 +187,7 @@ public class LibraryResource {
                                     + existing.version)
                     .build();
         }
-        if (payload.containsKey("title") && payload.get("title") instanceof String v) existing.title = v;
-        if (payload.containsKey("authors") && payload.get("authors") instanceof String v) existing.authors = v;
-        if (payload.containsKey("publicationYear") && payload.get("publicationYear") instanceof Number v)
-            existing.pubYear = v.intValue();
-        if (payload.containsKey("journal") && payload.get("journal") instanceof String v) existing.journal = v;
-        if (payload.containsKey("volume") && payload.get("volume") instanceof String v) existing.volume = v;
-        if (payload.containsKey("issue") && payload.get("issue") instanceof String v) existing.issue = v;
-        if (payload.containsKey("pages") && payload.get("pages") instanceof String v) existing.pages = v;
-        if (payload.containsKey("doi") && payload.get("doi") instanceof String v) existing.doi = v;
+        applyDocumentUpdates(existing, payload);
         existing.version = existing.version + 1;
         existing.persist();
         Map<String, Object> resp = new HashMap<>();
@@ -200,6 +195,26 @@ public class LibraryResource {
         resp.put("version", existing.version);
         resp.put("status", "updated");
         return Response.ok(resp).build();
+    }
+
+    private static void applyDocumentUpdates(Document existing, Map<String, Object> payload) {
+        applyStringField(payload, "title", value -> existing.title = value);
+        applyStringField(payload, "authors", value -> existing.authors = value);
+        applyStringField(payload, "journal", value -> existing.journal = value);
+        applyStringField(payload, "volume", value -> existing.volume = value);
+        applyStringField(payload, "issue", value -> existing.issue = value);
+        applyStringField(payload, "pages", value -> existing.pages = value);
+        applyStringField(payload, "doi", value -> existing.doi = value);
+        if (payload.get("publicationYear") instanceof Number value) {
+            existing.pubYear = value.intValue();
+        }
+    }
+
+    private static void applyStringField(
+            Map<String, Object> payload, String key, java.util.function.Consumer<String> setter) {
+        if (payload.get(key) instanceof String value) {
+            setter.accept(value);
+        }
     }
 
     @GET
@@ -234,7 +249,7 @@ public class LibraryResource {
         Document document = Document.findById(docId);
         if (document == null) {
             return Response.status(Response.Status.NOT_FOUND)
-                    .entity(Map.of("error", "Document not found"))
+                    .entity(Map.of(ERROR, DOCUMENT_NOT_FOUND))
                     .build();
         }
         // Stage the bytes so the artifact workflow can read them by temp ref,
@@ -293,12 +308,12 @@ public class LibraryResource {
         Artifact artifact = Artifact.findById(artifactId);
         if (artifact == null) {
             return Response.status(Response.Status.NOT_FOUND)
-                    .entity(Map.of("error", "Artifact not found"))
+                    .entity(Map.of(ERROR, "Artifact not found"))
                     .build();
         }
         if (artifact.status != ArtifactState.AVAILABLE) {
             return Response.status(Response.Status.CONFLICT)
-                    .entity(Map.of("error", "Artifact not available: " + artifact.status))
+                    .entity(Map.of(ERROR, "Artifact not available: " + artifact.status))
                     .build();
         }
 
@@ -307,7 +322,7 @@ public class LibraryResource {
             data = storage.load(artifactId);
         } catch (RuntimeException e) {
             return Response.status(Response.Status.NOT_FOUND)
-                    .entity(Map.of("error", "Artifact bytes missing from storage"))
+                    .entity(Map.of(ERROR, "Artifact bytes missing from storage"))
                     .build();
         }
 

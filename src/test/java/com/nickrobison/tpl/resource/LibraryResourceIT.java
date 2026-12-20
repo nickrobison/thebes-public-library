@@ -322,9 +322,7 @@ public class LibraryResourceIT {
         assertNotNull(alpha, "AlphaDesc should be present");
         assertTrue(items.indexOf(beta) < items.indexOf(alpha), "desc: BetaDesc before AlphaDesc");
         // Null titles must sort last (regression for the flipped comparator).
-        assertTrue(
-                items.get(items.size() - 1).get("title") == null,
-                "last item in desc order must be a null-title document");
+        assertNull(items.get(items.size() - 1).get("title"), "last item in desc order must be a null-title document");
     }
 
     @Test

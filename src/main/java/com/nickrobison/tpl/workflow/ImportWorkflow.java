@@ -59,6 +59,7 @@ public class ImportWorkflow implements Workflow {
     private final WorkflowEventBus eventBus;
     private final ObjectMapper objectMapper;
 
+    @SuppressWarnings("java:S107") // Constructor injection keeps these collaborators immutable and explicit.
     public ImportWorkflow(
             WorkflowService workflowService,
             ArtifactImportService artifactImportService,
