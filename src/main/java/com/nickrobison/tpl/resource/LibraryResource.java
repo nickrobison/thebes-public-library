@@ -1,11 +1,13 @@
 package com.nickrobison.tpl.resource;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.model.Artifact;
 import com.nickrobison.tpl.model.Document;
 import com.nickrobison.tpl.model.ArtifactState;
 import com.nickrobison.tpl.storage.Storage;
 import com.nickrobison.tpl.temp.TempInput;
 import com.nickrobison.tpl.workflow.WorkflowJob;
+import com.nickrobison.tpl.workflow.WorkflowPayload;
 import com.nickrobison.tpl.workflow.WorkflowType;
 import com.nickrobison.tpl.workflow.WorkflowStatus;
 import org.jboss.resteasy.reactive.multipart.FileUpload;
@@ -29,10 +31,12 @@ public class LibraryResource {
 
     private final Storage storage;
     private final TempInput tempInput;
+    private final ObjectMapper objectMapper;
 
-    public LibraryResource(Storage storage, TempInput tempInput) {
+    public LibraryResource(Storage storage, TempInput tempInput, ObjectMapper objectMapper) {
         this.storage = storage;
         this.tempInput = tempInput;
+        this.objectMapper = objectMapper;
     }
 
     /** Maps a document to its sortable value for the requested field; null when unset/unknown. */
@@ -227,11 +231,11 @@ public class LibraryResource {
         job.id = UUID.randomUUID();
         job.type = WorkflowType.ADD_ARTIFACT;
         job.status = WorkflowStatus.PENDING;
-        // Store the documentId + tempInputRef inside the JSON payload so the
+        // Store the documentId + tempInputRef inside the typed JSON payload so the
         // workflow attaches the new artifact to the existing document and so
         // processing-history can find this job.
-        job.payload = "{\"documentId\":\"" + docId + "\",\"tempInputRef\":\"" + tempRef
-                + "\",\"originalFilename\":\"" + originalFilename.replace("\"", "") + "\"}";
+        job.payload = objectMapper.writeValueAsString(
+                WorkflowPayload.addArtifact(docId, tempRef, originalFilename));
         job.submittedAt = Instant.now();
         job.persist();
         Map<String, Object> resp = new HashMap<>();

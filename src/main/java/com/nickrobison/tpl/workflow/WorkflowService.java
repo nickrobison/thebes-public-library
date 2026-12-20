@@ -105,7 +105,7 @@ public class WorkflowService {
         return artifact != null ? artifact.id : null;
     }
 
-    static Artifact findArtifactByJobProvenance(UUID jobId) {
+    public static Artifact findArtifactByJobProvenance(UUID jobId) {
         if (jobId == null) {
             return null;
         }

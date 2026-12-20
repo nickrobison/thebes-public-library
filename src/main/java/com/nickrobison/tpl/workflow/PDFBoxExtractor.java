@@ -1,5 +1,6 @@
 package com.nickrobison.tpl.workflow;
 
+import io.opentelemetry.instrumentation.annotations.WithSpan;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -14,6 +15,7 @@ import java.io.InputStream;
 @ApplicationScoped
 public class PDFBoxExtractor implements PDFExtractor {
 
+    @WithSpan("import.text_extraction")
     @Override
     public Uni<String> extractText(File file) {
         return Uni.createFrom().item(() -> {
@@ -25,6 +27,7 @@ public class PDFBoxExtractor implements PDFExtractor {
         }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
     }
 
+    @WithSpan("import.text_extraction")
     @Override
     public Uni<String> extractText(InputStream inputStream) {
         return Uni.createFrom().item(() -> {

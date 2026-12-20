@@ -1,7 +1,5 @@
 package com.nickrobison.tpl.resource;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.workflow.ImportWorkflow;
 import com.nickrobison.tpl.workflow.Workflow;
 import com.nickrobison.tpl.workflow.WorkflowJob;
@@ -18,12 +16,11 @@ import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import io.smallrye.mutiny.subscription.Cancellable;
 import io.smallrye.mutiny.subscription.MultiEmitter;
+import jakarta.inject.Singleton;
 import org.jboss.logging.Logger;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -31,9 +28,10 @@ import java.util.concurrent.atomic.AtomicReference;
  * Per-job live status WebSocket.
  *
  * <p>Sends the durable snapshot on connect, then streams stage events until a
- * terminal status (COMPLETED/FAILED). Unknown/invalid job ids receive a JSON
- * error object and the stream completes.
+ * terminal status (COMPLETED/FAILED). Unknown/invalid job ids receive an error
+ * message and the stream completes.
  */
+@Singleton
 @WebSocket(path = "/api/v1/imports/{jobId}/stream")
 public class WorkflowStatusWebSocket {
 
@@ -41,21 +39,20 @@ public class WorkflowStatusWebSocket {
 
     private final Workflow workflow;
     private final WorkflowService workflowService;
-    private final ObjectMapper objectMapper;
 
-    public WorkflowStatusWebSocket(Workflow workflow, WorkflowService workflowService, ObjectMapper objectMapper) {
+    public WorkflowStatusWebSocket(Workflow workflow, WorkflowService workflowService) {
         this.workflow = workflow;
         this.workflowService = workflowService;
-        this.objectMapper = objectMapper;
     }
 
     @OnOpen
-    public Multi<String> onOpen(@PathParam("jobId") String jobId) {
+    public Multi<WorkflowStatusMessage> onOpen(@PathParam("jobId") String jobId) {
+        // WebSockets Next @PathParam parameters must be String; parse the UUID here.
         final UUID id;
         try {
             id = UUID.fromString(jobId);
         } catch (Exception e) {
-            return Multi.createFrom().item(errorJson("Invalid job id: " + jobId));
+            return Multi.createFrom().item(WorkflowStatusMessage.error("Invalid job id: " + jobId));
         }
         return Multi.createFrom().emitter(emitter -> {
             final Object lock = new Object();
@@ -101,7 +98,7 @@ public class WorkflowStatusWebSocket {
                             }
                             terminated[0] = true;
                             LOG.warnf(failure, "Workflow stream failed for job %s", id);
-                            emitter.emit(errorJson("Workflow stream failed"));
+                            emitter.emit(WorkflowStatusMessage.error("Workflow stream failed"));
                             emitter.complete();
                         }
                     });
@@ -116,18 +113,17 @@ public class WorkflowStatusWebSocket {
                             }
                             if (outcome.error() != null) {
                                 terminated[0] = true;
-                                emitter.emit(errorJson(outcome.error()));
+                                emitter.emit(WorkflowStatusMessage.error(outcome.error()));
                                 emitter.complete();
                                 return;
                             }
-                            String snapshotJson = toJson(outcome.snapshot());
                             if (outcome.terminal()) {
                                 terminated[0] = true;
-                                emitter.emit(snapshotJson);
+                                emitter.emit(outcome.snapshot());
                                 emitter.complete();
                                 return;
                             }
-                            emitter.emit(snapshotJson);
+                            emitter.emit(outcome.snapshot());
                             streaming[0] = true;
                             for (WorkflowStageEvent event : buffered) {
                                 if (terminated[0]) {
@@ -147,7 +143,7 @@ public class WorkflowStatusWebSocket {
                             }
                             terminated[0] = true;
                             LOG.warnf(failure, "Failed to load workflow job %s for WebSocket", id);
-                            emitter.emit(errorJson("Failed to load import job: " + id));
+                            emitter.emit(WorkflowStatusMessage.error("Failed to load import job: " + id));
                             emitter.complete();
                         }
                     });
@@ -159,11 +155,8 @@ public class WorkflowStatusWebSocket {
      * mark the stream terminated and call {@code emitter.complete()}.
      * Must be called while holding the emitter's lock.
      */
-    private boolean emitEvent(MultiEmitter<? super String> emitter, WorkflowStageEvent event) {
-        String json = toJson(event);
-        if (json != null) {
-            emitter.emit(json);
-        }
+    private boolean emitEvent(MultiEmitter<? super WorkflowStatusMessage> emitter, WorkflowStageEvent event) {
+        emitter.emit(WorkflowStatusMessage.from(event));
         return event.terminal();
     }
 
@@ -187,7 +180,7 @@ public class WorkflowStatusWebSocket {
         return new SnapshotOutcome(snapshot(job, status), isTerminal(status), null);
     }
 
-    private WorkflowStageEvent snapshot(WorkflowJob job, WorkflowStatus status) {
+    private WorkflowStatusMessage snapshot(WorkflowJob job, WorkflowStatus status) {
         WorkflowStage stage = ImportWorkflow.parseStageOrNull(job.currentStage);
         if (stage == null) {
             stage = status == WorkflowStatus.COMPLETED ? WorkflowStage.COMPLETED : WorkflowStage.VALIDATION;
@@ -199,31 +192,14 @@ public class WorkflowStatusWebSocket {
             case FAILED -> job.failureReason != null && !job.failureReason.isBlank()
                     ? job.failureReason : "Workflow failed";
         };
-        return new WorkflowStageEvent(job.id, stage, status, detail, Instant.now());
+        return WorkflowStatusMessage.snapshot(job.id, stage, status, detail);
     }
 
     private static boolean isTerminal(WorkflowStatus status) {
         return status == WorkflowStatus.COMPLETED || status == WorkflowStatus.FAILED;
     }
 
-    private String toJson(Object value) {
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            LOG.errorf(e, "Failed to serialize WebSocket payload");
-            return errorJson("Failed to serialize workflow status");
-        }
-    }
-
-    private String errorJson(String message) {
-        try {
-            return objectMapper.writeValueAsString(Map.of("error", message));
-        } catch (JsonProcessingException e) {
-            return "{\"error\":\"Workflow status unavailable\"}";
-        }
-    }
-
-    private record SnapshotOutcome(WorkflowStageEvent snapshot, boolean terminal, String error) {
+    private record SnapshotOutcome(WorkflowStatusMessage snapshot, boolean terminal, String error) {
         static SnapshotOutcome error(String message) {
             return new SnapshotOutcome(null, true, message);
         }

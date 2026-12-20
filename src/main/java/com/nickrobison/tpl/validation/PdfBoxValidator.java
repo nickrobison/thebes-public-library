@@ -1,5 +1,6 @@
 package com.nickrobison.tpl.validation;
 
+import io.opentelemetry.instrumentation.annotations.WithSpan;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.io.ByteArrayInputStream;
@@ -20,6 +21,7 @@ public class PdfBoxValidator implements PdfValidator {
         }
     }
 
+    @WithSpan("import.validation")
     @Override
     public PdfValidationResult validate(InputStream data) {
         try {

@@ -6,6 +6,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import org.jboss.logging.Logger;
 
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * In-process hot stream of workflow stage events.
@@ -19,15 +20,21 @@ public class WorkflowEventBus {
     private static final Logger LOG = Logger.getLogger(WorkflowEventBus.class);
 
     private final BroadcastProcessor<WorkflowStageEvent> processor = BroadcastProcessor.create();
+    // BroadcastProcessor does not serialize concurrent publishers; guard downstream
+    // onNext calls with a mutex.
+    private final ReentrantLock publishLock = new ReentrantLock();
 
     public void publish(WorkflowStageEvent event) {
         if (event == null || event.jobId() == null) {
             return;
         }
+        publishLock.lock();
         try {
             processor.onNext(event);
         } catch (Throwable t) {
             LOG.warnf(t, "Failed to publish workflow event for job %s", event.jobId());
+        } finally {
+            publishLock.unlock();
         }
     }
 

@@ -1,20 +1,16 @@
 package com.nickrobison.tpl.workflow;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.checksum.Blake3Checksum;
 import com.nickrobison.tpl.metrics.ImportMetrics;
-import com.nickrobison.tpl.model.Artifact;
-import com.nickrobison.tpl.model.ArtifactState;
-import com.nickrobison.tpl.model.Document;
 import com.nickrobison.tpl.search.FTSEntry;
 import com.nickrobison.tpl.search.LibraryIndex;
-import com.nickrobison.tpl.service.ArtifactPublicationService;
+import com.nickrobison.tpl.service.ArtifactImportService;
 import com.nickrobison.tpl.storage.Storage;
 import com.nickrobison.tpl.temp.TempInput;
 import com.nickrobison.tpl.validation.PdfValidationResult;
 import com.nickrobison.tpl.validation.PdfValidator;
-import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.opentelemetry.instrumentation.annotations.WithSpan;
 import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
@@ -45,10 +41,9 @@ public class ImportWorkflow implements Workflow {
     private static final int MAX_RETRIES = 3;
     private static final long RETRY_BACKOFF_MILLIS = 100;
     private static final int MAX_MESSAGE_LENGTH = 1000;
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final WorkflowService workflowService;
-    private final ArtifactPublicationService publicationService;
+    private final ArtifactImportService artifactImportService;
     private final ImportMetrics metrics;
     private final TempInput tempInput;
     private final Storage storage;
@@ -58,9 +53,10 @@ public class ImportWorkflow implements Workflow {
     private final PDFExtractor extractor;
     private final LibraryIndex index;
     private final WorkflowEventBus eventBus;
+    private final ObjectMapper objectMapper;
 
     public ImportWorkflow(WorkflowService workflowService,
-                          ArtifactPublicationService publicationService,
+                          ArtifactImportService artifactImportService,
                           ImportMetrics metrics,
                           TempInput tempInput,
                           Storage storage,
@@ -69,9 +65,10 @@ public class ImportWorkflow implements Workflow {
                           WorkflowFailureRecorder failureRecorder,
                           PDFExtractor extractor,
                           LibraryIndex index,
-                          WorkflowEventBus eventBus) {
+                          WorkflowEventBus eventBus,
+                          ObjectMapper objectMapper) {
         this.workflowService = workflowService;
-        this.publicationService = publicationService;
+        this.artifactImportService = artifactImportService;
         this.metrics = metrics;
         // Injected, not constructed: FilesystemTempInput relies on @PostConstruct to
         // create its temp directory, so `new FilesystemTempInput()` left tempDir null.
@@ -83,6 +80,7 @@ public class ImportWorkflow implements Workflow {
         this.extractor = extractor;
         this.index = index;
         this.eventBus = eventBus;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -109,6 +107,7 @@ public class ImportWorkflow implements Workflow {
     }
 
     @Override
+    @WithSpan("import.process")
     public Uni<String> process(UUID jobId) {
         if (jobId == null) {
             return Uni.createFrom().failure(new WorkflowException("Workflow job id must not be null"));
@@ -147,32 +146,25 @@ public class ImportWorkflow implements Workflow {
     }
 
     private StageState createState(WorkflowJob job) {
-        JsonNode payload = parsePayload(job.payload);
-        String tempRef = requireText(payload, "tempInputRef");
-        String originalFilename = text(payload, "originalFilename");
+        WorkflowPayload payload = parsePayload(job.payload);
+        String tempRef = requireText(payload.tempInputRef(), "tempInputRef");
+        String originalFilename = payload.originalFilename();
         if (originalFilename == null || originalFilename.isBlank()) {
             originalFilename = "untitled.pdf";
         }
-        UUID requestedDocumentId = null;
-        String documentIdText = text(payload, "documentId");
-        if (documentIdText != null && !documentIdText.isBlank()) {
-            try {
-                requestedDocumentId = UUID.fromString(documentIdText);
-            } catch (IllegalArgumentException e) {
-                throw new WorkflowException("Invalid documentId in workflow payload: " + documentIdText);
-            }
-        }
-        return new StageState(job.id, job.type, tempRef, originalFilename, requestedDocumentId);
+        return new StageState(job.id, job.type, tempRef, originalFilename, payload.documentId());
     }
 
-    private static JsonNode parsePayload(String payload) {
+    private WorkflowPayload parsePayload(String payload) {
+        if (payload == null || payload.isBlank()) {
+            return new WorkflowPayload(null, null, null, null);
+        }
         try {
-            String raw = (payload == null || payload.isBlank()) ? "{}" : payload;
-            JsonNode node = OBJECT_MAPPER.readTree(raw);
-            if (node == null || !node.isObject()) {
+            WorkflowPayload parsed = objectMapper.readValue(payload, WorkflowPayload.class);
+            if (parsed == null) {
                 throw new WorkflowException("Workflow payload must be a JSON object");
             }
-            return node;
+            return parsed;
         } catch (WorkflowException e) {
             throw e;
         } catch (Exception e) {
@@ -180,16 +172,7 @@ public class ImportWorkflow implements Workflow {
         }
     }
 
-    private static String text(JsonNode payload, String field) {
-        JsonNode value = payload.get(field);
-        if (value == null || value.isNull()) {
-            return null;
-        }
-        return value.asText();
-    }
-
-    private static String requireText(JsonNode payload, String field) {
-        String value = text(payload, field);
+    private static String requireText(String value, String field) {
         if (value == null || value.isBlank()) {
             throw new WorkflowException("Workflow payload missing required field: " + field);
         }
@@ -272,7 +255,6 @@ public class ImportWorkflow implements Workflow {
 
     private Uni<Void> executeValidation(StageState state) {
         return Uni.createFrom().deferred(() -> {
-            long sample = metrics.startValidation();
             try {
                 if (state.bytes == null || state.bytes.length == 0) {
                     throw new WorkflowException("No uploaded bytes available for validation");
@@ -293,87 +275,31 @@ public class ImportWorkflow implements Workflow {
                 return Uni.createFrom().failure(e);
             } catch (Exception e) {
                 return Uni.createFrom().failure(new WorkflowException("PDF validation failed: " + safeMessage(e), e));
-            } finally {
-                metrics.stopValidation(sample);
             }
         });
     }
 
     private Uni<Void> executeStorage(StageState state) {
         return Uni.createFrom().deferred(() -> {
-            long sample = metrics.startStorage();
             try {
                 if (state.bytes == null || state.bytes.length == 0) {
                     throw new WorkflowException("No uploaded bytes available for storage");
                 }
                 String blake3Hash = checksum.calculate(new ByteArrayInputStream(state.bytes));
-                QuarkusTransaction.requiringNew().run(() -> persistAndPublishArtifact(state, blake3Hash));
+                ArtifactImportService.Registration registration = artifactImportService.registerAndPublish(
+                        state.jobId,
+                        state.jobType,
+                        state.requestedDocumentId,
+                        state.originalFilename,
+                        state.bytes,
+                        blake3Hash);
+                state.documentId = registration.documentId();
+                state.artifactId = registration.artifactId();
                 return Uni.createFrom().voidItem();
             } catch (Exception e) {
                 return Uni.createFrom().failure(new WorkflowException("Storage stage failed: " + safeMessage(e), e));
-            } finally {
-                metrics.stopStorage(sample);
             }
         });
-    }
-
-    private void persistAndPublishArtifact(StageState state, String blake3Hash) {
-        String physicalMetadataJson = "{\"size\":" + state.bytes.length
-                + ",\"mimeType\":\"application/pdf\",\"blake3\":\"" + blake3Hash + "\"}";
-        Artifact artifact = WorkflowService.findArtifactByJobProvenance(state.jobId);
-        Document target;
-        if (artifact != null) {
-            // Resume from STORAGE: a prior attempt already committed the rows. Reuse
-            // them (and republish/verify under the same artifact id) rather than
-            // creating a duplicate Document + Artifact.
-            target = Document.findById(artifact.documentId);
-            if (target == null) {
-                throw new WorkflowException("Document not found for existing artifact " + artifact.id);
-            }
-            artifact.contentChecksum = blake3Hash;
-            artifact.originalFilename = state.originalFilename;
-            artifact.physicalMetadataJson = physicalMetadataJson;
-        } else {
-            if (state.requestedDocumentId != null) {
-                target = Document.findById(state.requestedDocumentId);
-                if (target == null) {
-                    throw new WorkflowException("Document not found: " + state.requestedDocumentId);
-                }
-            } else {
-                Document doc = new Document();
-                doc.id = UUID.randomUUID();
-                doc.title = state.originalFilename;
-                doc.createdAt = Instant.now();
-                doc.updatedAt = Instant.now();
-                doc.persist();
-                target = doc;
-            }
-
-            artifact = new Artifact();
-            artifact.id = UUID.randomUUID();
-            artifact.documentId = target.id;
-            artifact.storagePath = "storage:" + artifact.id;
-            artifact.contentChecksum = blake3Hash;
-            artifact.createdAt = Instant.now();
-            artifact.status = ArtifactState.PENDING;
-            artifact.originalFilename = state.originalFilename;
-            artifact.importProvenanceJson = "{\"mechanism\":\""
-                    + (state.jobType == WorkflowType.ADD_ARTIFACT ? "ADD_ARTIFACT" : "WEB_UPLOAD")
-                    + "\",\"importOperationId\":\"" + state.jobId + "\"}";
-            artifact.physicalMetadataJson = physicalMetadataJson;
-            artifact.persist();
-        }
-
-        target.updatedAt = Instant.now();
-        target.persist();
-
-        try {
-            publicationService.publish(artifact, new ByteArrayInputStream(state.bytes), blake3Hash);
-        } catch (Exception e) {
-            throw new WorkflowException("Artifact publication failed: " + safeMessage(e), e);
-        }
-        state.documentId = target.id;
-        state.artifactId = artifact.id;
     }
 
     private Uni<Void> executeTextExtraction(StageState state) {
