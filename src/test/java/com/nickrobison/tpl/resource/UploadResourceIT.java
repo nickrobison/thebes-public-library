@@ -54,7 +54,9 @@ public class UploadResourceIT {
         inTransaction(() -> {
             WorkflowJob job = new WorkflowJob();
             job.id = jobId;
-            job.type = WorkflowType.IMPORT_SINGLE;
+            // IMPORT_BULK is not drained by WorkflowWorker, keeping this status-read
+            // test deterministic while the background poller is running.
+            job.type = WorkflowType.IMPORT_BULK;
             job.status = WorkflowStatus.PENDING;
             job.submittedAt = Instant.now();
             job.payload = "{\"originalFilename\":\"sample.pdf\"}";

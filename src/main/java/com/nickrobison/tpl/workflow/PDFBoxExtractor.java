@@ -1,41 +1,45 @@
 package com.nickrobison.tpl.workflow;
 
-import io.smallrye.common.annotation.Blocking;
 import io.smallrye.mutiny.Uni;
+import io.smallrye.mutiny.infrastructure.Infrastructure;
+import jakarta.enterprise.context.ApplicationScoped;
 import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.io.NonSeekableRandomAccessReadInputStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 
-import java.io.*;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 
+@ApplicationScoped
 public class PDFBoxExtractor implements PDFExtractor {
 
     @Override
-    @Blocking
     public Uni<String> extractText(File file) {
-        return Uni.createFrom().deferred(() -> {
-            try (FileInputStream fileInputStream = new FileInputStream(file)) {
-                return extractText(fileInputStream);
+        return Uni.createFrom().item(() -> {
+            try (PDDocument document = Loader.loadPDF(file)) {
+                return stripText(document);
             } catch (Exception e) {
-                throw new RuntimeException(e);
+                throw new RuntimeException("Failed to extract text from file " + file, e);
             }
-        });
-    }
-
-    private String extractTextImpl(InputStream inputStream) {
-        try (PDDocument pdDocument = Loader.loadPDF(new NonSeekableRandomAccessReadInputStream(inputStream))) {
-            final PDFTextStripper pdfTextStripper = new PDFTextStripper();
-            pdfTextStripper.setStartPage(0);
-            pdfTextStripper.setEndPage(pdDocument.getNumberOfPages());
-            return pdfTextStripper.getText(pdDocument);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
     }
 
     @Override
     public Uni<String> extractText(InputStream inputStream) {
-        return Uni.createFrom().item(() -> extractTextImpl(inputStream));
+        return Uni.createFrom().item(() -> {
+            try {
+                byte[] bytes = inputStream.readAllBytes();
+                try (PDDocument document = Loader.loadPDF(bytes)) {
+                    return stripText(document);
+                }
+            } catch (Exception e) {
+                throw new RuntimeException("Failed to extract text from PDF stream", e);
+            }
+        }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+    }
+
+    private static String stripText(PDDocument document) throws IOException {
+        return new PDFTextStripper().getText(document);
     }
 }

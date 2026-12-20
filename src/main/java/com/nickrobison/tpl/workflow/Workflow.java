@@ -9,9 +9,19 @@ public interface Workflow {
 
     Integer getVersion();
 
-    Uni<String> getStatus();
+    /**
+     * Generic durable status for a job (queued/running/completed/failed).
+     * Emits {@code null} when the job does not exist.
+     */
+    Uni<WorkflowStatus> getStatus(UUID jobId);
 
-    Multi<String> getStage();
+    /**
+     * Live, per-job stream of workflow-dependent stage transitions.
+     */
+    Multi<WorkflowStageEvent> getStage(UUID jobId);
 
-    Uni<String> process(UUID documentId);
+    /**
+     * Executes the workflow for the supplied job id. On success emits the extracted text.
+     */
+    Uni<String> process(UUID jobId);
 }

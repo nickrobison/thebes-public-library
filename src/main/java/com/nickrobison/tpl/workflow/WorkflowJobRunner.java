@@ -48,7 +48,7 @@ public class WorkflowJobRunner {
      */
     public void run(UUID jobId) {
         try {
-            importWorkflow.process(jobId);
+            importWorkflow.process(jobId).await().indefinitely();
         } catch (Throwable t) {
             LOG.errorf(t, "Workflow job %s failed outside its own error handling", jobId);
             failureRecorder.recordFailure(jobId, String.valueOf(t.getMessage()));

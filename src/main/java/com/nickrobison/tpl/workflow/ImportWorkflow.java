@@ -1,222 +1,566 @@
 package com.nickrobison.tpl.workflow;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nickrobison.tpl.checksum.Blake3Checksum;
+import com.nickrobison.tpl.metrics.ImportMetrics;
 import com.nickrobison.tpl.model.Artifact;
 import com.nickrobison.tpl.model.ArtifactState;
 import com.nickrobison.tpl.model.Document;
-import com.nickrobison.tpl.storage.Storage;
-import com.nickrobison.tpl.checksum.Blake3Checksum;
-import com.nickrobison.tpl.validation.PdfValidator;
-import com.nickrobison.tpl.validation.PdfBoxValidator;
-import com.nickrobison.tpl.metrics.ImportMetrics;
-import com.nickrobison.tpl.temp.TempInput;
+import com.nickrobison.tpl.search.FTSEntry;
+import com.nickrobison.tpl.search.LibraryIndex;
 import com.nickrobison.tpl.service.ArtifactPublicationService;
-
+import com.nickrobison.tpl.storage.Storage;
+import com.nickrobison.tpl.temp.TempInput;
+import com.nickrobison.tpl.validation.PdfValidationResult;
+import com.nickrobison.tpl.validation.PdfValidator;
+import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.smallrye.mutiny.Multi;
+import io.smallrye.mutiny.Uni;
+import io.smallrye.mutiny.infrastructure.Infrastructure;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.transaction.Transactional;
+import org.jboss.logging.Logger;
+
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.time.Instant;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
+/**
+ * Durable import workflow: PDF validation, artifact storage/checksum, text
+ * extraction, and full-text indexing.
+ *
+ * <p>Each stage checkpoints {@code current_stage} before executing so restarts
+ * resume without exposing partial AVAILABLE artifacts. Failed stages retry a
+ * bounded number of times, and terminal failures are recorded out-of-band.
+ */
 @ApplicationScoped
-public class ImportWorkflow {
+public class ImportWorkflow implements Workflow {
 
+    private static final Logger LOG = Logger.getLogger(ImportWorkflow.class);
     private static final int MAX_RETRIES = 3;
+    private static final int MAX_MESSAGE_LENGTH = 1000;
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final WorkflowService workflowService;
-    private final Storage storage;
     private final ArtifactPublicationService publicationService;
     private final ImportMetrics metrics;
     private final TempInput tempInput;
+    private final Storage storage;
     private final PdfValidator validator;
     private final Blake3Checksum checksum;
     private final WorkflowFailureRecorder failureRecorder;
+    private final PDFExtractor extractor;
+    private final LibraryIndex index;
+    private final WorkflowEventBus eventBus;
 
     public ImportWorkflow(WorkflowService workflowService,
-                          Storage storage,
                           ArtifactPublicationService publicationService,
                           ImportMetrics metrics,
                           TempInput tempInput,
+                          Storage storage,
                           PdfValidator validator,
                           Blake3Checksum checksum,
-                          WorkflowFailureRecorder failureRecorder) {
+                          WorkflowFailureRecorder failureRecorder,
+                          PDFExtractor extractor,
+                          LibraryIndex index,
+                          WorkflowEventBus eventBus) {
         this.workflowService = workflowService;
-        this.storage = storage;
         this.publicationService = publicationService;
         this.metrics = metrics;
         // Injected, not constructed: FilesystemTempInput relies on @PostConstruct to
         // create its temp directory, so `new FilesystemTempInput()` left tempDir null.
         this.tempInput = tempInput;
+        this.storage = storage;
         this.validator = validator;
         this.checksum = checksum;
         this.failureRecorder = failureRecorder;
+        this.extractor = extractor;
+        this.index = index;
+        this.eventBus = eventBus;
     }
 
-    @Transactional
-    public void process(UUID jobId) throws Exception {
-        WorkflowJob job = WorkflowJob.findById(jobId);
-        if (job == null) return;
+    @Override
+    public Integer getVersion() {
+        return 1;
+    }
 
-        // Restart-recovery: resume from durable stage (never expose partial AVAILABLE)
-        String stage = (job.currentStage != null && !job.currentStage.isEmpty()) ? job.currentStage : "VALIDATION";
+    @Override
+    public Uni<WorkflowStatus> getStatus(UUID jobId) {
+        if (jobId == null) {
+            return Uni.createFrom().nullItem();
+        }
+        return Uni.createFrom().deferred(() -> {
+            WorkflowJob job = workflowService.getStatus(jobId);
+            return job == null
+                    ? Uni.createFrom().nullItem()
+                    : Uni.createFrom().item(job.status);
+        }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+    }
 
+    @Override
+    public Multi<WorkflowStageEvent> getStage(UUID jobId) {
+        return eventBus.stream(jobId);
+    }
+
+    @Override
+    public Uni<String> process(UUID jobId) {
+        if (jobId == null) {
+            return Uni.createFrom().failure(new WorkflowException("Workflow job id must not be null"));
+        }
+        return Uni.createFrom().deferred(() -> {
+            final WorkflowJob job;
+            try {
+                job = workflowService.getStatus(jobId);
+            } catch (Exception e) {
+                return Uni.createFrom().failure(
+                        new WorkflowException("Failed to load workflow job " + jobId + ": " + safeMessage(e), e));
+            }
+            if (job == null) {
+                return Uni.createFrom().failure(new WorkflowException("Workflow job not found: " + jobId));
+            }
+            if (job.status == WorkflowStatus.COMPLETED) {
+                return Uni.createFrom().item("");
+            }
+
+            final StageState state;
+            try {
+                state = createState(job);
+            } catch (Exception e) {
+                recordTerminalFailure(jobId, parseStageOrNull(job.currentStage), null, e);
+                return Uni.createFrom().failure(
+                        e instanceof WorkflowException ? e : new WorkflowException("Invalid workflow payload: " + safeMessage(e), e));
+            }
+
+            final WorkflowStage start = resolveStartStage(job.currentStage);
+            state.currentStage = start;
+            return loadSourceBytes(state)
+                    .chain(() -> runFromStage(state, start))
+                    .map(ignored -> state.extractedText == null ? "" : state.extractedText)
+                    .onFailure().invoke(failure -> recordTerminalFailure(state, failure));
+        }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+    }
+
+    private StageState createState(WorkflowJob job) {
+        JsonNode payload = parsePayload(job.payload);
+        String tempRef = requireText(payload, "tempInputRef");
+        String originalFilename = text(payload, "originalFilename");
+        if (originalFilename == null || originalFilename.isBlank()) {
+            originalFilename = "untitled.pdf";
+        }
+        UUID requestedDocumentId = null;
+        String documentIdText = text(payload, "documentId");
+        if (documentIdText != null && !documentIdText.isBlank()) {
+            try {
+                requestedDocumentId = UUID.fromString(documentIdText);
+            } catch (IllegalArgumentException e) {
+                throw new WorkflowException("Invalid documentId in workflow payload: " + documentIdText);
+            }
+        }
+        return new StageState(job.id, job.type, tempRef, originalFilename, requestedDocumentId);
+    }
+
+    private static JsonNode parsePayload(String payload) {
         try {
-            // Stage 1: VALIDATION (with retry)
-            if (stage.equals("VALIDATION") || stage.equals("RESTART")) {
-                retryStage(job, "VALIDATION", () -> {
-                    long sample = metrics.startValidation();
-                    try {
-                        String payload = job.payload;
-                        String tempRef = extract(payload, "tempInputRef");
-
-                        InputStream data = tempInput.load(tempRef);
-
-                        if (!validator.isValid(data)) {
-                            throw new RuntimeException("PDF validation failed");
-                        }
-                    } catch (Exception ex) {
-                        throw new RuntimeException(ex);
-                    } finally {
-                        metrics.stopValidation(sample);
-                    }
-                });
-                job.currentStage = "STORAGE";
-                job.persist();
-                stage = "STORAGE";
+            String raw = (payload == null || payload.isBlank()) ? "{}" : payload;
+            JsonNode node = OBJECT_MAPPER.readTree(raw);
+            if (node == null || !node.isObject()) {
+                throw new WorkflowException("Workflow payload must be a JSON object");
             }
-
-            // Stage 2: STORAGE (with retry) — uses ArtifactPublicationService (Storage interface ONLY)
-            if (stage.equals("STORAGE") || stage.equals("RESTART")) {
-                retryStage(job, "STORAGE", () -> {
-                    long sample = metrics.startStorage();
-                    try {
-                        String payload = job.payload;
-                        String tempRef = extract(payload, "tempInputRef");
-                        String originalFilename = extract(payload, "originalFilename");
-                        String documentIdStr = extract(payload, "documentId");
-
-                        Document target;
-                        if (documentIdStr != null) {
-                            target = Document.findById(UUID.fromString(documentIdStr));
-                            if (target == null) {
-                                throw new RuntimeException("Document not found: " + documentIdStr);
-                            }
-                        } else {
-                            target = null;
-                        }
-
-                        // Buffer the bytes once: the checksum consumes the stream, and
-                        // publication needs to write the same bytes afterwards. Reading
-                        // the stream twice silently published a truncated/empty artifact.
-                        byte[] bytes;
-                        try (InputStream raw = tempInput.load(tempRef)) {
-                            bytes = raw.readAllBytes();
-                        }
-                        String blake3Hash = checksum.calculate(new java.io.ByteArrayInputStream(bytes));
-
-                        if (target == null) {
-                            // Web upload: create Document (reuse Phase 0 Document.java — one row per successful import)
-                            Document doc = new Document();
-                            doc.id = UUID.randomUUID();
-                            doc.title = originalFilename;
-                            doc.createdAt = Instant.now();
-                            doc.updatedAt = Instant.now();
-                            doc.persist();
-                            target = doc;
-                        }
-
-                        // Create pending Artifact
-                        Artifact artifact = new Artifact();
-                        artifact.id = UUID.randomUUID();
-                        artifact.documentId = target.id;
-                        artifact.storagePath = "storage:" + artifact.id.toString();
-                        artifact.contentChecksum = blake3Hash;
-                        artifact.createdAt = Instant.now();
-                        artifact.status = ArtifactState.PENDING;
-                        artifact.originalFilename = originalFilename;
-                        artifact.importProvenanceJson = "{\"mechanism\":\""
-                                + (job.type == WorkflowType.ADD_ARTIFACT ? "ADD_ARTIFACT" : "WEB_UPLOAD")
-                                + "\",\"importOperationId\":\"" + job.id + "\"}";
-                        artifact.physicalMetadataJson = "{\"size\":" + bytes.length + ",\"mimeType\":\"application/pdf\",\"blake3\":\"" + blake3Hash + "\"}";
-                        artifact.persist();
-
-                        target.updatedAt = Instant.now();
-                        target.persist();
-
-                        // Save to Storage and verify (via ArtifactPublicationService — Storage interface ONLY)
-                        publicationService.publish(artifact, new java.io.ByteArrayInputStream(bytes), blake3Hash);
-                    } catch (Exception ex) {
-                        throw new RuntimeException(ex);
-                    } finally {
-                        metrics.stopStorage(sample);
-                    }
-                });
-                job.currentStage = "VERIFICATION";
-                job.persist();
-                stage = "VERIFICATION";
-            }
-
-            // Stage 3: VERIFICATION (with retry) — BLAKE3 verify after storage
-            if (stage.equals("VERIFICATION") || stage.equals("RESTART")) {
-                retryStage(job, "VERIFICATION", () -> {
-                    try {
-                        // Verification is handled by ArtifactPublicationService.publish()
-                        // This stage confirms the artifact is AVAILABLE and checksum verified
-                        // No additional action needed — verification is part of publication
-                    } catch (Exception ex) {
-                        throw new RuntimeException(ex);
-                    }
-                });
-                job.currentStage = "COMPLETED";
-                job.persist();
-            }
-
-            // Complete workflow
-            job.status = WorkflowStatus.COMPLETED;
-            job.completedAt = Instant.now();
-            job.persist();
-            metrics.completed();
-
+            return node;
+        } catch (WorkflowException e) {
+            throw e;
         } catch (Exception e) {
-            // Record the terminal failure on the job. The catch runs while the
-            // caller's transaction is compromised (already rollback-only or about
-            // to commit with stale state), so set the FAILED state in-band here —
-            // it commits with the transaction. The out-of-band recorder is used
-            // for failures that escape the process() boundary.
-            job.status = WorkflowStatus.FAILED;
-            job.failureReason = e.getMessage() != null ? e.getMessage().substring(0, Math.min(1000, e.getMessage().length())) : "Unknown workflow failure";
-            job.persist();
-            failureRecorder.recordFailure(jobId, e.getMessage());
-            metrics.failed();
+            throw new WorkflowException("Malformed workflow payload: " + safeMessage(e), e);
         }
     }
 
-    private void retryStage(WorkflowJob job, String stageName, Runnable action) throws Exception {
-        int attempts = 0;
-        Exception lastException = null;
-        while (attempts < MAX_RETRIES) {
-            try {
-                action.run();
-                return; // Success
+    private static String text(JsonNode payload, String field) {
+        JsonNode value = payload.get(field);
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        return value.asText();
+    }
+
+    private static String requireText(JsonNode payload, String field) {
+        String value = text(payload, field);
+        if (value == null || value.isBlank()) {
+            throw new WorkflowException("Workflow payload missing required field: " + field);
+        }
+        return value;
+    }
+
+    private Uni<Void> loadSourceBytes(StageState state) {
+        return Uni.createFrom().deferred(() -> {
+            Throwable tempFailure;
+            try (InputStream inputStream = tempInput.load(state.tempRef)) {
+                byte[] bytes = inputStream.readAllBytes();
+                if (bytes.length == 0) {
+                    throw new WorkflowException("Uploaded PDF is empty");
+                }
+                state.bytes = bytes;
+                return Uni.createFrom().voidItem();
+            } catch (WorkflowException e) {
+                return Uni.createFrom().failure(e);
             } catch (Exception e) {
-                attempts++;
-                lastException = e;
-                job.retryCount++;
-                job.persist();
-                if (attempts >= MAX_RETRIES) {
-                    throw new RuntimeException("Stage " + stageName + " failed after " + MAX_RETRIES + " attempts", lastException);
+                tempFailure = e;
+            }
+
+            // If the work already reached storage before a failure/restart, temp input
+            // may have been cleaned up. Fall back to the durable artifact bytes.
+            WorkflowStage current = state.currentStage;
+            if (current != null
+                    && current.ordinal() >= WorkflowStage.VERIFICATION.ordinal()
+                    && current != WorkflowStage.COMPLETED) {
+                try {
+                    UUID artifactId = workflowService.findArtifactIdByJobProvenance(state.jobId);
+                    if (artifactId != null) {
+                        try (InputStream stored = storage.load(artifactId)) {
+                            byte[] bytes = stored.readAllBytes();
+                            if (bytes.length == 0) {
+                                return Uni.createFrom().failure(
+                                        new WorkflowException("Stored artifact bytes are empty for job " + state.jobId));
+                            }
+                            state.bytes = bytes;
+                            state.artifactId = artifactId;
+                            return Uni.createFrom().voidItem();
+                        }
+                    }
+                } catch (WorkflowException e) {
+                    return Uni.createFrom().failure(e);
+                } catch (Exception fallbackFailure) {
+                    LOG.warnf(fallbackFailure, "Failed to fall back to stored artifact bytes for job %s", state.jobId);
                 }
             }
+            return Uni.createFrom().failure(new WorkflowException(
+                    "Failed to load uploaded PDF for tempInputRef " + state.tempRef + ": " + safeMessage(tempFailure),
+                    tempFailure));
+        });
+    }
+
+    private Uni<Void> runFromStage(StageState state, WorkflowStage stage) {
+        if (stage == WorkflowStage.COMPLETED) {
+            return completeWorkflow(state);
+        }
+        return Uni.createFrom().deferred(() -> {
+            state.currentStage = stage;
+            workflowService.markStage(state.jobId, stage);
+            publishEvent(state.jobId, stage, WorkflowStatus.RUNNING, "Started " + stage);
+            return runStageWithRetry(state.jobId, stage, () -> executeStage(state, stage))
+                    .chain(() -> runFromStage(state, nextStage(stage)));
+        });
+    }
+
+    private Uni<Void> executeStage(StageState state, WorkflowStage stage) {
+        return switch (stage) {
+            case VALIDATION -> executeValidation(state);
+            case STORAGE -> executeStorage(state);
+            case VERIFICATION -> Uni.createFrom().voidItem();
+            case TEXT_EXTRACTION -> executeTextExtraction(state);
+            case INDEXING -> executeIndexing(state);
+            default -> Uni.createFrom().failure(new WorkflowException("Unsupported workflow stage: " + stage));
+        };
+    }
+
+    private Uni<Void> executeValidation(StageState state) {
+        return Uni.createFrom().deferred(() -> {
+            long sample = metrics.startValidation();
+            try {
+                if (state.bytes == null || state.bytes.length == 0) {
+                    throw new WorkflowException("No uploaded bytes available for validation");
+                }
+                PdfValidationResult result = validator.validate(new ByteArrayInputStream(state.bytes));
+                if (result == null) {
+                    throw new WorkflowException("PDF validation returned no result");
+                }
+                if (!result.isValid()) {
+                    String detail = result.getMessage() != null ? result.getMessage() : "Invalid PDF";
+                    if (result.getCode() != null && !result.getCode().isBlank()) {
+                        detail = detail + " (" + result.getCode() + ")";
+                    }
+                    throw new WorkflowException("PDF validation failed: " + detail);
+                }
+                return Uni.createFrom().voidItem();
+            } catch (WorkflowException e) {
+                return Uni.createFrom().failure(e);
+            } catch (Exception e) {
+                return Uni.createFrom().failure(new WorkflowException("PDF validation failed: " + safeMessage(e), e));
+            } finally {
+                metrics.stopValidation(sample);
+            }
+        });
+    }
+
+    private Uni<Void> executeStorage(StageState state) {
+        return Uni.createFrom().deferred(() -> {
+            long sample = metrics.startStorage();
+            try {
+                if (state.bytes == null || state.bytes.length == 0) {
+                    throw new WorkflowException("No uploaded bytes available for storage");
+                }
+                String blake3Hash = checksum.calculate(new ByteArrayInputStream(state.bytes));
+                QuarkusTransaction.requiringNew().run(() -> persistAndPublishArtifact(state, blake3Hash));
+                return Uni.createFrom().voidItem();
+            } catch (Exception e) {
+                return Uni.createFrom().failure(new WorkflowException("Storage stage failed: " + safeMessage(e), e));
+            } finally {
+                metrics.stopStorage(sample);
+            }
+        });
+    }
+
+    private void persistAndPublishArtifact(StageState state, String blake3Hash) {
+        Document target;
+        if (state.requestedDocumentId != null) {
+            target = Document.findById(state.requestedDocumentId);
+            if (target == null) {
+                throw new WorkflowException("Document not found: " + state.requestedDocumentId);
+            }
+        } else {
+            Document doc = new Document();
+            doc.id = UUID.randomUUID();
+            doc.title = state.originalFilename;
+            doc.createdAt = Instant.now();
+            doc.updatedAt = Instant.now();
+            doc.persist();
+            target = doc;
+        }
+
+        Artifact artifact = new Artifact();
+        artifact.id = UUID.randomUUID();
+        artifact.documentId = target.id;
+        artifact.storagePath = "storage:" + artifact.id;
+        artifact.contentChecksum = blake3Hash;
+        artifact.createdAt = Instant.now();
+        artifact.status = ArtifactState.PENDING;
+        artifact.originalFilename = state.originalFilename;
+        artifact.importProvenanceJson = "{\"mechanism\":\""
+                + (state.jobType == WorkflowType.ADD_ARTIFACT ? "ADD_ARTIFACT" : "WEB_UPLOAD")
+                + "\",\"importOperationId\":\"" + state.jobId + "\"}";
+        artifact.physicalMetadataJson = "{\"size\":" + state.bytes.length
+                + ",\"mimeType\":\"application/pdf\",\"blake3\":\"" + blake3Hash + "\"}";
+        artifact.persist();
+
+        target.updatedAt = Instant.now();
+        target.persist();
+
+        try {
+            publicationService.publish(artifact, new ByteArrayInputStream(state.bytes), blake3Hash);
+        } catch (Exception e) {
+            throw new WorkflowException("Artifact publication failed: " + safeMessage(e), e);
+        }
+        state.documentId = target.id;
+        state.artifactId = artifact.id;
+    }
+
+    private Uni<Void> executeTextExtraction(StageState state) {
+        return Uni.createFrom().deferred(() -> {
+            if (state.bytes == null || state.bytes.length == 0) {
+                return Uni.createFrom().failure(
+                        new WorkflowException("No uploaded bytes available for text extraction"));
+            }
+            return extractor.extractText(new ByteArrayInputStream(state.bytes))
+                    .onItem().transformToUni(text -> {
+                        state.extractedText = text == null ? "" : text;
+                        return Uni.createFrom().voidItem();
+                    });
+        });
+    }
+
+    private Uni<Void> executeIndexing(StageState state) {
+        return Uni.createFrom().deferred(() -> {
+            UUID documentId = state.documentId;
+            if (documentId == null) {
+                documentId = workflowService.findDocumentIdByJobProvenance(state.jobId);
+                state.documentId = documentId;
+            }
+            if (documentId == null) {
+                return Uni.createFrom().failure(new WorkflowException(
+                        "Cannot index extracted text: no document found for job " + state.jobId));
+            }
+            FTSEntry entry = new FTSEntry(
+                    documentId,
+                    Map.of(),
+                    state.extractedText == null ? "" : state.extractedText);
+            return index.persist(entry);
+        });
+    }
+
+    private Uni<Void> completeWorkflow(StageState state) {
+        return Uni.createFrom().deferred(() -> {
+            workflowService.markCompleted(state.jobId);
+            state.currentStage = WorkflowStage.COMPLETED;
+            publishEvent(state.jobId, WorkflowStage.COMPLETED, WorkflowStatus.COMPLETED, "Workflow completed");
+            metrics.completed();
+            cleanupTemp(state.tempRef);
+            return Uni.createFrom().voidItem();
+        });
+    }
+
+    private Uni<Void> runStageWithRetry(UUID jobId, WorkflowStage stage, Supplier<Uni<Void>> action) {
+        return attemptStage(jobId, stage, action, 1);
+    }
+
+    private Uni<Void> attemptStage(UUID jobId, WorkflowStage stage, Supplier<Uni<Void>> action, int attempt) {
+        return Uni.createFrom().deferred(() -> action.get())
+                .onFailure().recoverWithUni(failure -> {
+                    workflowService.incrementRetry(jobId);
+                    String message = safeMessage(failure);
+                    publishEvent(jobId, stage, WorkflowStatus.RUNNING,
+                            "Attempt " + attempt + " failed: " + truncate(message));
+                    if (attempt >= MAX_RETRIES) {
+                        return Uni.createFrom().failure(new WorkflowException(
+                                "Stage " + stage + " failed after " + MAX_RETRIES + " attempts: " + message,
+                                failure));
+                    }
+                    return attemptStage(jobId, stage, action, attempt + 1);
+                });
+    }
+
+    private void recordTerminalFailure(StageState state, Throwable failure) {
+        recordTerminalFailure(state.jobId, state.currentStage, state.tempRef, failure);
+    }
+
+    private void recordTerminalFailure(UUID jobId, WorkflowStage stage, String tempRef, Throwable failure) {
+        String message = truncate(safeMessage(failure));
+        WorkflowStage eventStage = stage != null ? stage : WorkflowStage.VALIDATION;
+
+        boolean recorded = false;
+        try {
+            failureRecorder.recordFailure(jobId, message);
+            recorded = true;
+        } catch (Throwable recorderFailure) {
+            LOG.errorf(recorderFailure, "Failed to record workflow failure for job %s", jobId);
+        }
+        if (!recorded) {
+            try {
+                workflowService.markFailed(jobId, message);
+            } catch (Throwable fallbackFailure) {
+                LOG.errorf(fallbackFailure, "Fallback workflow failure persistence failed for job %s", jobId);
+            }
+        }
+
+        publishEvent(jobId, eventStage, WorkflowStatus.FAILED, message);
+        try {
+            metrics.failed();
+        } catch (Throwable ignored) {
+            // Metrics must never mask the workflow failure.
+        }
+        cleanupTemp(tempRef);
+        LOG.errorf(failure, "Workflow job %s failed during stage %s: %s", jobId, eventStage, message);
+    }
+
+    private void publishEvent(UUID jobId, WorkflowStage stage, WorkflowStatus status, String detail) {
+        eventBus.publish(new WorkflowStageEvent(
+                jobId,
+                stage != null ? stage : WorkflowStage.VALIDATION,
+                status,
+                truncate(detail),
+                Instant.now()));
+    }
+
+    private void cleanupTemp(String tempRef) {
+        if (tempRef == null || tempRef.isBlank()) {
+            return;
+        }
+        try {
+            tempInput.cleanup(tempRef);
+        } catch (Throwable t) {
+            LOG.debugf(t, "Best-effort temp input cleanup failed for ref %s", tempRef);
         }
     }
 
-    /** Extracts a `"key":"value"` string from the payload JSON. */
-    private static String extract(String payload, String key) {
-        if (payload == null) return null;
-        String marker = "\"" + key + "\":\"";
-        int start = payload.indexOf(marker);
-        if (start < 0) return null;
-        int valueStart = start + marker.length();
-        int valueEnd = payload.indexOf('"', valueStart);
-        return payload.substring(valueStart, valueEnd);
+    static WorkflowStage resolveStartStage(String currentStage) {
+        WorkflowStage stage = parseStageOrNull(currentStage);
+        if (stage == null || stage == WorkflowStage.COMPLETED) {
+            return WorkflowStage.VALIDATION;
+        }
+        // Re-extract on resume from indexing: extracted text is not persisted in PG,
+        // so a restart must reconstruct it before indexing can run.
+        if (stage == WorkflowStage.INDEXING) {
+            return WorkflowStage.TEXT_EXTRACTION;
+        }
+        return stage;
+    }
+
+    public static WorkflowStage parseStageOrNull(String currentStage) {
+        if (currentStage == null || currentStage.isBlank() || currentStage.equalsIgnoreCase("RESTART")) {
+            return null;
+        }
+        try {
+            return WorkflowStage.valueOf(currentStage.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    static WorkflowStage nextStage(WorkflowStage stage) {
+        return switch (stage) {
+            case VALIDATION -> WorkflowStage.STORAGE;
+            case STORAGE -> WorkflowStage.VERIFICATION;
+            case VERIFICATION -> WorkflowStage.TEXT_EXTRACTION;
+            case TEXT_EXTRACTION -> WorkflowStage.INDEXING;
+            case INDEXING -> WorkflowStage.COMPLETED;
+            case COMPLETED -> WorkflowStage.COMPLETED;
+        };
+    }
+
+    private static String safeMessage(Throwable failure) {
+        if (failure == null) {
+            return "Unknown workflow failure";
+        }
+        String message = failure.getMessage();
+        if (message == null || message.isBlank()) {
+            Throwable cause = failure.getCause();
+            if (cause != null && cause.getMessage() != null && !cause.getMessage().isBlank()) {
+                message = cause.getMessage();
+            }
+        }
+        return message == null || message.isBlank() ? "Unknown workflow failure" : message;
+    }
+
+    private static String truncate(String message) {
+        if (message == null) {
+            return "Unknown workflow failure";
+        }
+        return message.length() <= MAX_MESSAGE_LENGTH
+                ? message
+                : message.substring(0, MAX_MESSAGE_LENGTH);
+    }
+
+    private static final class StageState {
+        final UUID jobId;
+        final WorkflowType jobType;
+        final String tempRef;
+        final String originalFilename;
+        final UUID requestedDocumentId;
+        byte[] bytes;
+        String extractedText = "";
+        UUID documentId;
+        UUID artifactId;
+        WorkflowStage currentStage;
+
+        StageState(UUID jobId, WorkflowType jobType, String tempRef,
+                   String originalFilename, UUID requestedDocumentId) {
+            this.jobId = jobId;
+            this.jobType = jobType;
+            this.tempRef = tempRef;
+            this.originalFilename = originalFilename;
+            this.requestedDocumentId = requestedDocumentId;
+        }
+    }
+
+    public static class WorkflowException extends RuntimeException {
+        public WorkflowException(String message) {
+            super(message);
+        }
+
+        public WorkflowException(String message, Throwable cause) {
+            super(message, cause);
+        }
     }
 }
