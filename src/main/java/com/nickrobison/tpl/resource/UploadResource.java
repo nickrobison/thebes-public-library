@@ -6,16 +6,16 @@ import com.nickrobison.tpl.temp.TempInput;
 import com.nickrobison.tpl.workflow.WorkflowJob;
 import com.nickrobison.tpl.workflow.WorkflowPayload;
 import com.nickrobison.tpl.workflow.WorkflowService;
-import com.nickrobison.tpl.workflow.WorkflowType;
 import com.nickrobison.tpl.workflow.WorkflowStatus;
+import com.nickrobison.tpl.workflow.WorkflowType;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.jboss.resteasy.reactive.multipart.FileUpload;
 import org.jboss.resteasy.reactive.RestForm;
+import org.jboss.resteasy.reactive.multipart.FileUpload;
 
 import java.io.InputStream;
 import java.time.Instant;
@@ -31,10 +31,8 @@ public class UploadResource {
     private final TempInput tempInput;
     private final ObjectMapper objectMapper;
 
-    public UploadResource(WorkflowService workflowService,
-                          ImportMetrics metrics,
-                          TempInput tempInput,
-                          ObjectMapper objectMapper) {
+    public UploadResource(
+            WorkflowService workflowService, ImportMetrics metrics, TempInput tempInput, ObjectMapper objectMapper) {
         this.workflowService = workflowService;
         this.metrics = metrics;
         this.tempInput = tempInput;

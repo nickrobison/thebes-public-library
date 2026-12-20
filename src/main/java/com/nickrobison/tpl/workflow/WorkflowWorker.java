@@ -46,8 +46,7 @@ public class WorkflowWorker {
     @Scheduled(
             every = "${thebes.workflow.poll-interval:2s}",
             concurrentExecution = ConcurrentExecution.SKIP,
-            identity = "workflow-worker"
-    )
+            identity = "workflow-worker")
     void poll() {
         for (UUID jobId : queuedJobIds()) {
             if (jobRunner.claim(jobId)) {
@@ -61,7 +60,9 @@ public class WorkflowWorker {
     List<UUID> queuedJobIds() {
         List<WorkflowJob> queued = WorkflowJob.find(
                         "status = ?1 and (type = ?2 or type = ?3) order by submittedAt asc",
-                        WorkflowStatus.PENDING, WorkflowType.IMPORT_SINGLE, WorkflowType.ADD_ARTIFACT)
+                        WorkflowStatus.PENDING,
+                        WorkflowType.IMPORT_SINGLE,
+                        WorkflowType.ADD_ARTIFACT)
                 .page(0, BATCH_SIZE)
                 .list();
         return queued.stream().map(job -> job.id).toList();

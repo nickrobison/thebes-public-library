@@ -1,6 +1,7 @@
 package com.nickrobison.tpl.metrics;
 
 import jakarta.enterprise.context.ApplicationScoped;
+
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;

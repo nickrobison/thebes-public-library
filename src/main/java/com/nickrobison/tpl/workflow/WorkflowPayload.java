@@ -15,11 +15,7 @@ import java.util.UUID;
 @RegisterForReflection
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record WorkflowPayload(
-        String tempInputRef,
-        String originalFilename,
-        UUID documentId,
-        UUID parentId) {
+public record WorkflowPayload(String tempInputRef, String originalFilename, UUID documentId, UUID parentId) {
 
     public static WorkflowPayload upload(String tempInputRef, String originalFilename) {
         return new WorkflowPayload(tempInputRef, originalFilename, null, null);

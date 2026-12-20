@@ -109,9 +109,8 @@ public class WorkflowService {
         if (jobId == null) {
             return null;
         }
-        return Artifact.find(
-                "importProvenanceJson LIKE ?1",
-                "%\"importOperationId\":\"" + jobId + "\"%").firstResult();
+        return Artifact.find("importProvenanceJson LIKE ?1", "%\"importOperationId\":\"" + jobId + "\"%")
+                .firstResult();
     }
 
     private static String truncate(String failureMessage) {

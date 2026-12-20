@@ -1,5 +1,7 @@
 package com.nickrobison.tpl.workflow;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import io.smallrye.mutiny.subscription.Cancellable;
 import org.junit.jupiter.api.Test;
 
@@ -9,8 +11,6 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class WorkflowEventBusTest {
 
@@ -33,12 +33,12 @@ class WorkflowEventBusTest {
             jobTwoLatch.countDown();
         });
 
-        bus.publish(new WorkflowStageEvent(jobOne, WorkflowStage.VALIDATION,
-                WorkflowStatus.RUNNING, "started", Instant.now()));
-        bus.publish(new WorkflowStageEvent(jobTwo, WorkflowStage.STORAGE,
-                WorkflowStatus.RUNNING, "started", Instant.now()));
-        bus.publish(new WorkflowStageEvent(jobOne, WorkflowStage.COMPLETED,
-                WorkflowStatus.COMPLETED, "done", Instant.now()));
+        bus.publish(new WorkflowStageEvent(
+                jobOne, WorkflowStage.VALIDATION, WorkflowStatus.RUNNING, "started", Instant.now()));
+        bus.publish(new WorkflowStageEvent(
+                jobTwo, WorkflowStage.STORAGE, WorkflowStatus.RUNNING, "started", Instant.now()));
+        bus.publish(new WorkflowStageEvent(
+                jobOne, WorkflowStage.COMPLETED, WorkflowStatus.COMPLETED, "done", Instant.now()));
 
         assertTrue(jobOneLatch.await(5, TimeUnit.SECONDS));
         assertTrue(jobTwoLatch.await(5, TimeUnit.SECONDS));
@@ -57,8 +57,8 @@ class WorkflowEventBusTest {
     void publishIgnoresNullOrMalformedEventsAndEmptyStream() {
         WorkflowEventBus bus = new WorkflowEventBus();
         assertDoesNotThrow(() -> bus.publish(null));
-        assertDoesNotThrow(() -> bus.publish(new WorkflowStageEvent(null, WorkflowStage.VALIDATION,
-                WorkflowStatus.RUNNING, null, Instant.now())));
+        assertDoesNotThrow(() -> bus.publish(
+                new WorkflowStageEvent(null, WorkflowStage.VALIDATION, WorkflowStatus.RUNNING, null, Instant.now())));
 
         List<WorkflowStageEvent> received = new CopyOnWriteArrayList<>();
         bus.stream(null).subscribe().with(received::add);

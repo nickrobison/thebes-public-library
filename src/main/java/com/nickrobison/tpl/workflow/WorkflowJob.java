@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -14,10 +15,13 @@ import java.util.UUID;
 public class WorkflowJob extends PanacheEntityBase {
     @Id
     public UUID id = UUID.randomUUID();
+
     @Enumerated(EnumType.STRING)
     public WorkflowType type;
+
     @Enumerated(EnumType.STRING)
     public WorkflowStatus status;
+
     public String payload;
     public String failureReason;
     public String currentStage;

@@ -7,6 +7,7 @@ import com.nickrobison.tpl.workflow.WorkflowPayload;
 import com.nickrobison.tpl.workflow.WorkflowStatus;
 import com.nickrobison.tpl.workflow.WorkflowType;
 import jakarta.enterprise.context.ApplicationScoped;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -29,9 +30,9 @@ public class BulkImportService {
         List<String> files = new ArrayList<>();
         try (Stream<Path> walk = Files.walk(dir, recursive ? Integer.MAX_VALUE : 1)) {
             walk.filter(p -> !Files.isDirectory(p))
-                .filter(p -> !Files.isSymbolicLink(p))
-                .filter(p -> p.toString().endsWith(".pdf"))
-                .forEach(p -> files.add(p.toString()));
+                    .filter(p -> !Files.isSymbolicLink(p))
+                    .filter(p -> p.toString().endsWith(".pdf"))
+                    .forEach(p -> files.add(p.toString()));
         }
 
         WorkflowJob parent = new WorkflowJob();
@@ -56,8 +57,7 @@ public class BulkImportService {
             child.type = WorkflowType.IMPORT_SINGLE;
             child.status = WorkflowStatus.PENDING;
             String filename = Paths.get(filePath).getFileName().toString();
-            child.payload = objectMapper.writeValueAsString(
-                    WorkflowPayload.bulkChild(filePath, filename, parent.id));
+            child.payload = objectMapper.writeValueAsString(WorkflowPayload.bulkChild(filePath, filename, parent.id));
             child.submittedAt = Instant.now();
             child.persist();
         }

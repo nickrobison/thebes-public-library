@@ -1,5 +1,7 @@
 package com.nickrobison.tpl.resource;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.temp.TempInput;
@@ -31,8 +33,6 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
-
 @QuarkusTest
 class WorkflowStatusWebSocketIT {
 
@@ -49,7 +49,7 @@ class WorkflowStatusWebSocketIT {
 
     private static byte[] generatePdf() throws Exception {
         try (PDDocument doc = new PDDocument();
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             doc.addPage(new PDPage());
             doc.save(out);
             return out.toByteArray();
@@ -146,8 +146,9 @@ class WorkflowStatusWebSocketIT {
                 }
             }
             assertFalse(sawFailed, "valid job must not emit FAILED: " + events);
-            assertTrue(stages.containsAll(List.of(
-                    "VALIDATION", "STORAGE", "VERIFICATION", "TEXT_EXTRACTION", "INDEXING", "COMPLETED")),
+            assertTrue(
+                    stages.containsAll(List.of(
+                            "VALIDATION", "STORAGE", "VERIFICATION", "TEXT_EXTRACTION", "INDEXING", "COMPLETED")),
                     "missing stages, saw: " + stages);
         } finally {
             if (!socket.isOutputClosed()) {

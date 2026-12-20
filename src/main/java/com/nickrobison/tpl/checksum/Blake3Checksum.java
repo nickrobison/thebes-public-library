@@ -3,8 +3,6 @@ package com.nickrobison.tpl.checksum;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 
 @ApplicationScoped
 public class Blake3Checksum {

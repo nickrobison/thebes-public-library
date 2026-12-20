@@ -17,19 +17,15 @@ import java.util.UUID;
 @RegisterForReflection
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record WorkflowStatusMessage(
-        UUID jobId,
-        WorkflowStage stage,
-        WorkflowStatus status,
-        String detail,
-        Instant timestamp,
-        String error) {
+        UUID jobId, WorkflowStage stage, WorkflowStatus status, String detail, Instant timestamp, String error) {
 
     public static WorkflowStatusMessage from(WorkflowStageEvent event) {
         return new WorkflowStatusMessage(
                 event.jobId(), event.stage(), event.status(), event.detail(), event.timestamp(), null);
     }
 
-    public static WorkflowStatusMessage snapshot(UUID jobId, WorkflowStage stage, WorkflowStatus status, String detail) {
+    public static WorkflowStatusMessage snapshot(
+            UUID jobId, WorkflowStage stage, WorkflowStatus status, String detail) {
         return new WorkflowStatusMessage(jobId, stage, status, detail, Instant.now(), null);
     }
 

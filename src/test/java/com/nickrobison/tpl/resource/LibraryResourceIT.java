@@ -1,19 +1,21 @@
 package com.nickrobison.tpl.resource;
 
-import com.nickrobison.tpl.model.Document;
-import com.nickrobison.tpl.model.Artifact;
-import com.nickrobison.tpl.workflow.WorkflowJob;
-import io.quarkus.test.junit.QuarkusTest;
-import jakarta.inject.Inject;
-import jakarta.transaction.UserTransaction;
-import io.restassured.RestAssured;
-import io.restassured.response.Response;
-import org.junit.jupiter.api.Test;
-import java.time.Instant;
-import java.util.*;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+
+import com.nickrobison.tpl.model.Artifact;
+import com.nickrobison.tpl.model.Document;
+import com.nickrobison.tpl.workflow.WorkflowJob;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import jakarta.inject.Inject;
+import jakarta.transaction.UserTransaction;
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.*;
 
 @QuarkusTest
 public class LibraryResourceIT {
@@ -38,14 +40,13 @@ public class LibraryResourceIT {
 
     @Test
     public void testPagination() {
-        given()
-            .param("limit", "10")
-            .param("cursor", "")
-            .when()
-            .get("/api/v1/library")
-            .then()
-            .statusCode(200)
-            .body("size()", greaterThanOrEqualTo(0));
+        given().param("limit", "10")
+                .param("cursor", "")
+                .when()
+                .get("/api/v1/library")
+                .then()
+                .statusCode(200)
+                .body("size()", greaterThanOrEqualTo(0));
     }
 
     @Test
@@ -61,70 +62,65 @@ public class LibraryResourceIT {
             alpha.persist();
         });
 
-        given()
-            .param("limit", "10")
-            .param("sortField", "title")
-            .param("sortDir", "asc")
-            .when()
-            .get("/api/v1/library")
-            .then()
-            .statusCode(200)
-            // Titles must be ordered by title, not by createdAt (regression guard).
-            .body("items.findAll { it.title == 'Alpha Title' }.size()", equalTo(1))
-            .body("items[0].title", equalTo("Alpha Title"));
+        given().param("limit", "10")
+                .param("sortField", "title")
+                .param("sortDir", "asc")
+                .when()
+                .get("/api/v1/library")
+                .then()
+                .statusCode(200)
+                // Titles must be ordered by title, not by createdAt (regression guard).
+                .body("items.findAll { it.title == 'Alpha Title' }.size()", equalTo(1))
+                .body("items[0].title", equalTo("Alpha Title"));
     }
 
     @Test
     public void testSortingByAuthors() {
-        given()
-            .param("limit", "10")
-            .param("sortField", "authors")
-            .param("sortDir", "asc")
-            .when()
-            .get("/api/v1/library")
-            .then()
-            .statusCode(200)
-            .body("items.size()", greaterThanOrEqualTo(0));
+        given().param("limit", "10")
+                .param("sortField", "authors")
+                .param("sortDir", "asc")
+                .when()
+                .get("/api/v1/library")
+                .then()
+                .statusCode(200)
+                .body("items.size()", greaterThanOrEqualTo(0));
     }
 
     @Test
     public void testSortingByPubYear() {
-        given()
-            .param("limit", "10")
-            .param("sortField", "publicationYear")
-            .param("sortDir", "asc")
-            .when()
-            .get("/api/v1/library")
-            .then()
-            .statusCode(200)
-            .body("items.size()", greaterThanOrEqualTo(0));
+        given().param("limit", "10")
+                .param("sortField", "publicationYear")
+                .param("sortDir", "asc")
+                .when()
+                .get("/api/v1/library")
+                .then()
+                .statusCode(200)
+                .body("items.size()", greaterThanOrEqualTo(0));
     }
 
     @Test
     public void testSortingByProcessingStatus() {
-        given()
-            .param("limit", "10")
-            .param("sortField", "processingStatus")
-            .param("sortDir", "asc")
-            .when()
-            .get("/api/v1/library")
-            .then()
-            .statusCode(200)
-            // processingStatus must be sourced from the document column, not hardcoded.
-            .body("items.every { it.processingStatus != null }", equalTo(true));
+        given().param("limit", "10")
+                .param("sortField", "processingStatus")
+                .param("sortDir", "asc")
+                .when()
+                .get("/api/v1/library")
+                .then()
+                .statusCode(200)
+                // processingStatus must be sourced from the document column, not hardcoded.
+                .body("items.every { it.processingStatus != null }", equalTo(true));
     }
 
     @Test
     public void testSortingByCreatedAt() {
-        given()
-            .param("limit", "10")
-            .param("sortField", "createdAt")
-            .param("sortDir", "asc")
-            .when()
-            .get("/api/v1/library")
-            .then()
-            .statusCode(200)
-            .body("items.size()", greaterThanOrEqualTo(0));
+        given().param("limit", "10")
+                .param("sortField", "createdAt")
+                .param("sortDir", "asc")
+                .when()
+                .get("/api/v1/library")
+                .then()
+                .statusCode(200)
+                .body("items.size()", greaterThanOrEqualTo(0));
     }
 
     @Test
@@ -138,12 +134,11 @@ public class LibraryResourceIT {
         testDoc.version = 1;
         inTransaction(testDoc::persist);
 
-        given()
-            .when()
-            .get("/api/v1/documents/" + testId)
-            .then()
-            .statusCode(200)
-            .body("title", equalTo("Test Document"));
+        given().when()
+                .get("/api/v1/documents/" + testId)
+                .then()
+                .statusCode(200)
+                .body("title", equalTo("Test Document"));
 
         inTransaction(testDoc::delete);
     }
@@ -165,12 +160,11 @@ public class LibraryResourceIT {
             testArtifact.persist();
         });
 
-        given()
-            .when()
-            .get("/api/v1/documents/" + testDocId + "/artifacts")
-            .then()
-            .statusCode(200)
-            .body("size()", greaterThanOrEqualTo(1));
+        given().when()
+                .get("/api/v1/documents/" + testDocId + "/artifacts")
+                .then()
+                .statusCode(200)
+                .body("size()", greaterThanOrEqualTo(1));
 
         inTransaction(() -> {
             testArtifact.delete();
@@ -188,14 +182,13 @@ public class LibraryResourceIT {
         testDoc.version = 2;
         inTransaction(testDoc::persist);
 
-        given()
-            .header("If-Match", "1")
-            .contentType("application/json")
-            .body("{\"title\":\"Updated Document\",\"authors\":\"Updated\"}")
-            .when()
-            .put("/api/v1/documents/" + testId)
-            .then()
-            .statusCode(409);
+        given().header("If-Match", "1")
+                .contentType("application/json")
+                .body("{\"title\":\"Updated Document\",\"authors\":\"Updated\"}")
+                .when()
+                .put("/api/v1/documents/" + testId)
+                .then()
+                .statusCode(409);
 
         inTransaction(testDoc::delete);
     }
@@ -210,12 +203,11 @@ public class LibraryResourceIT {
         testJob.payload = "{\"documentId\":\"" + testDocId + "\"}";
         inTransaction(testJob::persist);
 
-        given()
-            .when()
-            .get("/api/v1/documents/" + testDocId + "/processing-history")
-            .then()
-            .statusCode(200)
-            .body("size()", greaterThanOrEqualTo(1));
+        given().when()
+                .get("/api/v1/documents/" + testDocId + "/processing-history")
+                .then()
+                .statusCode(200)
+                .body("size()", greaterThanOrEqualTo(1));
 
         inTransaction(testJob::delete);
     }
@@ -228,18 +220,17 @@ public class LibraryResourceIT {
         testDoc.title = "Add Artifact Doc";
         inTransaction(testDoc::persist);
 
-        String jobId = given()
-                .multiPart("file", "paper.pdf", "PDF-BYTES".getBytes())
+        String jobId = given().multiPart("file", "paper.pdf", "PDF-BYTES".getBytes(StandardCharsets.UTF_8))
                 .when()
                 .post("/api/v1/documents/" + testDocId + "/artifacts")
                 .then()
                 .statusCode(200)
                 .body("status", equalTo("PENDING"))
-                .extract().path("jobId");
+                .extract()
+                .path("jobId");
 
         // The created job must be discoverable through processing-history.
-        given()
-                .when()
+        given().when()
                 .get("/api/v1/documents/" + testDocId + "/processing-history")
                 .then()
                 .statusCode(200)
@@ -255,8 +246,7 @@ public class LibraryResourceIT {
 
     @Test
     public void testAddArtifactToMissingDocumentReturns404() {
-        given()
-                .multiPart("file", "paper.pdf", "PDF-BYTES".getBytes())
+        given().multiPart("file", "paper.pdf", "PDF-BYTES".getBytes(StandardCharsets.UTF_8))
                 .when()
                 .post("/api/v1/documents/" + UUID.randomUUID() + "/artifacts")
                 .then()
@@ -279,8 +269,7 @@ public class LibraryResourceIT {
             artifact.persist();
         });
 
-        given()
-                .when()
+        given().when()
                 .get("/api/v1/documents/" + testDocId)
                 .then()
                 .statusCode(200)
@@ -293,6 +282,7 @@ public class LibraryResourceIT {
             testDoc.delete();
         });
     }
+
     @Test
     public void testNullsSortLastWhenDesc() {
         inTransaction(() -> {
@@ -310,21 +300,30 @@ public class LibraryResourceIT {
             untitled.persist();
         });
 
-        Response resp = given()
-                .param("sortField", "title")
+        Response resp = given().param("sortField", "title")
                 .param("sortDir", "desc")
-                .when().get("/api/v1/library")
-                .then().statusCode(200)
-                .extract().response();
+                .when()
+                .get("/api/v1/library")
+                .then()
+                .statusCode(200)
+                .extract()
+                .response();
 
         List<Map<String, Object>> items = resp.jsonPath().getList("items");
-        Map<String, Object> beta = items.stream().filter(i -> "BetaDesc".equals(i.get("title"))).findFirst().orElse(null);
-        Map<String, Object> alpha = items.stream().filter(i -> "AlphaDesc".equals(i.get("title"))).findFirst().orElse(null);
+        Map<String, Object> beta = items.stream()
+                .filter(i -> "BetaDesc".equals(i.get("title")))
+                .findFirst()
+                .orElse(null);
+        Map<String, Object> alpha = items.stream()
+                .filter(i -> "AlphaDesc".equals(i.get("title")))
+                .findFirst()
+                .orElse(null);
         assertNotNull(beta, "BetaDesc should be present");
         assertNotNull(alpha, "AlphaDesc should be present");
         assertTrue(items.indexOf(beta) < items.indexOf(alpha), "desc: BetaDesc before AlphaDesc");
         // Null titles must sort last (regression for the flipped comparator).
-        assertTrue(items.get(items.size() - 1).get("title") == null,
+        assertTrue(
+                items.get(items.size() - 1).get("title") == null,
                 "last item in desc order must be a null-title document");
     }
 
@@ -345,13 +344,15 @@ public class LibraryResourceIT {
         String cursor = null;
         int pages = 0;
         do {
-            Response resp = given()
-                    .param("limit", "2")
+            Response resp = given().param("limit", "2")
                     .param("sortField", "title")
                     .param("sortDir", "asc")
-                    .when().get("/api/v1/library?cursor=" + (cursor != null ? cursor : ""))
-                    .then().statusCode(200)
-                    .extract().response();
+                    .when()
+                    .get("/api/v1/library?cursor=" + (cursor != null ? cursor : ""))
+                    .then()
+                    .statusCode(200)
+                    .extract()
+                    .response();
             List<Map<String, Object>> items = resp.jsonPath().getList("items");
             assertEquals(2, items.size());
             for (Map<String, Object> item : items) {
@@ -367,9 +368,9 @@ public class LibraryResourceIT {
 
     @Test
     public void testUnknownCursorReturnsEmpty() {
-        given()
-                .param("cursor", UUID.randomUUID().toString())
-                .when().get("/api/v1/library")
+        given().param("cursor", UUID.randomUUID().toString())
+                .when()
+                .get("/api/v1/library")
                 .then()
                 .statusCode(200)
                 .body("items.size()", equalTo(0))
