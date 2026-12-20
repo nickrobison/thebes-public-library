@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @QuarkusTest
 public class WorkflowServiceIT {
@@ -47,5 +48,39 @@ public class WorkflowServiceIT {
         assertEquals(WorkflowStatus.PENDING, reloaded.status);
         assertNull(reloaded.failureReason);
         assertEquals(0, reloaded.retryCount);
+    }
+
+    @Test
+    @Transactional
+    public void requeueRunningJobsRecoversInterruptedImportsOnly() {
+        UUID importId = UUID.randomUUID();
+        UUID bulkId = UUID.randomUUID();
+
+        WorkflowJob importJob = new WorkflowJob();
+        importJob.id = importId;
+        importJob.type = WorkflowType.IMPORT_SINGLE;
+        importJob.status = WorkflowStatus.RUNNING;
+        importJob.currentStage = WorkflowStage.TEXT_EXTRACTION.name();
+        importJob.submittedAt = Instant.now();
+        importJob.persist();
+
+        WorkflowJob bulkJob = new WorkflowJob();
+        bulkJob.id = bulkId;
+        bulkJob.type = WorkflowType.IMPORT_BULK;
+        bulkJob.status = WorkflowStatus.RUNNING;
+        bulkJob.submittedAt = Instant.now();
+        bulkJob.persist();
+
+        WorkflowJob.flush();
+
+        int requeued = service.requeueRunningJobs();
+        assertTrue(requeued >= 1);
+        WorkflowJob.getEntityManager().clear();
+
+        WorkflowJob recovered = WorkflowJob.findById(importId);
+        assertEquals(WorkflowStatus.PENDING, recovered.status);
+        assertEquals(WorkflowStage.TEXT_EXTRACTION.name(), recovered.currentStage);
+        WorkflowJob untouchedBulk = WorkflowJob.findById(bulkId);
+        assertEquals(WorkflowStatus.RUNNING, untouchedBulk.status);
     }
 }

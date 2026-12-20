@@ -1,13 +1,14 @@
 package com.nickrobison.tpl.search;
 
-public class LibraryIndex {
-    public void createIndex() {
-        // Creates initial empty index `library-index`
-        // PUT /library-index with mapping: document fields title (text) + created_at (date)
-    }
+import io.smallrye.mutiny.Multi;
+import io.smallrye.mutiny.Uni;
 
-    public boolean checkHealth() {
-        // Reads health via GET /_cluster/health — expected status: yellow or green
-        return true;
-    }
+import java.util.UUID;
+
+public interface LibraryIndex {
+    Uni<Void> createIndex();
+
+    Uni<Void> persist(FTSEntry entry);
+
+    Multi<UUID> search(String query);
 }

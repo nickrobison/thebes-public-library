@@ -1,8 +1,10 @@
 package com.nickrobison.tpl.resource;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.metrics.ImportMetrics;
 import com.nickrobison.tpl.temp.TempInput;
 import com.nickrobison.tpl.workflow.WorkflowJob;
+import com.nickrobison.tpl.workflow.WorkflowPayload;
 import com.nickrobison.tpl.workflow.WorkflowService;
 import com.nickrobison.tpl.workflow.WorkflowType;
 import com.nickrobison.tpl.workflow.WorkflowStatus;
@@ -27,11 +29,16 @@ public class UploadResource {
     private final WorkflowService workflowService;
     private final ImportMetrics metrics;
     private final TempInput tempInput;
+    private final ObjectMapper objectMapper;
 
-    public UploadResource(WorkflowService workflowService, ImportMetrics metrics, TempInput tempInput) {
+    public UploadResource(WorkflowService workflowService,
+                          ImportMetrics metrics,
+                          TempInput tempInput,
+                          ObjectMapper objectMapper) {
         this.workflowService = workflowService;
         this.metrics = metrics;
         this.tempInput = tempInput;
+        this.objectMapper = objectMapper;
     }
 
     @POST
@@ -53,8 +60,7 @@ public class UploadResource {
         job.id = UUID.randomUUID();
         job.type = WorkflowType.IMPORT_SINGLE;
         job.status = WorkflowStatus.PENDING;
-        job.payload = "{\"tempInputRef\":\"" + tempRef + "\",\"originalFilename\":\""
-                + originalFilename.replace("\"", "") + "\"}";
+        job.payload = objectMapper.writeValueAsString(WorkflowPayload.upload(tempRef, originalFilename));
         job.submittedAt = Instant.now();
 
         // The worker claims PENDING jobs; persist the payload in the same unit of

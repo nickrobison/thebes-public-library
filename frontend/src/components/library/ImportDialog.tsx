@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useImportProgress } from "@/hooks/useImportProgress";
 import { Upload, FolderOpen } from "lucide-react";
 
 interface ImportDialogProps {
@@ -26,6 +27,13 @@ export function ImportDialog({ onClose }: ImportDialogProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState<UploadResult | null>(null);
+  const progress = useImportProgress(uploadResult?.importId ?? null);
+
+  useEffect(() => {
+    if (progress.status === "COMPLETED") {
+      void queryClient.invalidateQueries({ queryKey: ["library"] });
+    }
+  }, [progress.status, queryClient]);
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files && event.target.files[0]) {
@@ -108,11 +116,20 @@ export function ImportDialog({ onClose }: ImportDialogProps) {
               </Button>
 
               {uploadResult && (
-                <div className="p-3 bg-green-50 border border-green-200 rounded-md">
+                <div className="p-3 bg-green-50 border border-green-200 rounded-md" aria-live="polite">
                   <div className="text-sm font-medium text-green-800">Upload Successful</div>
                   <div className="text-xs text-green-600 mt-1">
-                    Import job: {uploadResult.importId} ({uploadResult.status})
+                    Import job: {uploadResult.importId} ({progress.status ?? uploadResult.status})
                   </div>
+                  {progress.stage && (
+                    <div className="text-xs text-green-700 mt-1">Stage: {progress.stage}</div>
+                  )}
+                  {progress.detail && (
+                    <div className="text-xs text-green-700 mt-1">{progress.detail}</div>
+                  )}
+                  {progress.error && (
+                    <div role="alert" className="text-xs text-red-700 mt-1">{progress.error}</div>
+                  )}
                 </div>
               )}
             </CardContent>

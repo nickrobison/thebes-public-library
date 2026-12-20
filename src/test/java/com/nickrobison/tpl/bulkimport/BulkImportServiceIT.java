@@ -5,6 +5,7 @@ import com.nickrobison.tpl.workflow.WorkflowJob;
 import com.nickrobison.tpl.workflow.WorkflowStatus;
 import com.nickrobison.tpl.workflow.WorkflowType;
 import io.quarkus.test.junit.QuarkusTest;
+import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.Test;
 
@@ -19,6 +20,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 public class BulkImportServiceIT {
+
+    @Inject
+    BulkImportService service;
 
     private Path writePdf(Path dir, String name, byte[] bytes) throws Exception {
         Path p = dir.resolve(name);
@@ -47,7 +51,6 @@ public class BulkImportServiceIT {
                 before = s.map(Path::toString).sorted().toList();
             }
 
-            BulkImportService service = new BulkImportService();
             long singlesBefore = WorkflowJob.count("type = ?1", WorkflowType.IMPORT_SINGLE);
             long pendingBefore = WorkflowJob.count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.PENDING);
             long opsBefore = ImportOperation.count();
@@ -98,7 +101,6 @@ public class BulkImportServiceIT {
             Path sub = Files.createDirectory(dir.resolve("sub"));
             writePdf(sub, "nested.pdf", "%PDF-1.4 nested %%EOF".getBytes());
 
-            BulkImportService service = new BulkImportService();
             BulkImportResult result = service.importDirectory(dir, false);
 
             assertEquals(1, result.fileCount);

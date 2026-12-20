@@ -1,9 +1,12 @@
 package com.nickrobison.tpl.bulkimport;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.model.ImportOperation;
 import com.nickrobison.tpl.workflow.WorkflowJob;
+import com.nickrobison.tpl.workflow.WorkflowPayload;
 import com.nickrobison.tpl.workflow.WorkflowStatus;
 import com.nickrobison.tpl.workflow.WorkflowType;
+import jakarta.enterprise.context.ApplicationScoped;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -13,7 +16,14 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+@ApplicationScoped
 public class BulkImportService {
+
+    private final ObjectMapper objectMapper;
+
+    public BulkImportService(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
 
     public BulkImportResult importDirectory(Path dir, boolean recursive) throws Exception {
         List<String> files = new ArrayList<>();
@@ -28,7 +38,7 @@ public class BulkImportService {
         parent.id = UUID.randomUUID();
         parent.type = WorkflowType.IMPORT_BULK;
         parent.status = WorkflowStatus.PENDING;
-        parent.payload = "{\"sourceDir\":\"" + dir + "\",\"recursive\":" + recursive + "}";
+        parent.payload = objectMapper.writeValueAsString(new BulkImportPayload(dir.toString(), recursive));
         parent.submittedAt = Instant.now();
         parent.persist();
 
@@ -45,7 +55,9 @@ public class BulkImportService {
             child.id = UUID.randomUUID();
             child.type = WorkflowType.IMPORT_SINGLE;
             child.status = WorkflowStatus.PENDING;
-            child.payload = "{\"tempInputRef\":\"" + filePath + "\",\"originalFilename\":\"" + Paths.get(filePath).getFileName().toString() + "\",\"parentId\":\"" + parent.id + "\"}";
+            String filename = Paths.get(filePath).getFileName().toString();
+            child.payload = objectMapper.writeValueAsString(
+                    WorkflowPayload.bulkChild(filePath, filename, parent.id));
             child.submittedAt = Instant.now();
             child.persist();
         }

@@ -10,7 +10,11 @@ import java.util.UUID;
 @ApplicationScoped
 public class BulkImportWorkflow {
 
-    private final BulkImportService bulkImportService = new BulkImportService();
+    private final BulkImportService bulkImportService;
+
+    public BulkImportWorkflow(BulkImportService bulkImportService) {
+        this.bulkImportService = bulkImportService;
+    }
 
     public BulkImportResult run(Path dir, boolean recursive) throws Exception {
         BulkImportResult result = bulkImportService.importDirectory(dir, recursive);
