@@ -23,6 +23,7 @@ import org.jboss.logging.Logger;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
@@ -42,6 +43,7 @@ public class ImportWorkflow implements Workflow {
 
     private static final Logger LOG = Logger.getLogger(ImportWorkflow.class);
     private static final int MAX_RETRIES = 3;
+    private static final long RETRY_BACKOFF_MILLIS = 100;
     private static final int MAX_MESSAGE_LENGTH = 1000;
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -211,10 +213,12 @@ public class ImportWorkflow implements Workflow {
             }
 
             // If the work already reached storage before a failure/restart, temp input
-            // may have been cleaned up. Fall back to the durable artifact bytes.
+            // may have been cleaned up. Fall back to the durable artifact bytes. This
+            // includes STORAGE: the stage checkpoints before publishing, so a crash
+            // after commit can resume from STORAGE with the temp file already gone.
             WorkflowStage current = state.currentStage;
             if (current != null
-                    && current.ordinal() >= WorkflowStage.VERIFICATION.ordinal()
+                    && current.ordinal() >= WorkflowStage.STORAGE.ordinal()
                     && current != WorkflowStage.COMPLETED) {
                 try {
                     UUID artifactId = workflowService.findArtifactIdByJobProvenance(state.jobId);
@@ -314,36 +318,51 @@ public class ImportWorkflow implements Workflow {
     }
 
     private void persistAndPublishArtifact(StageState state, String blake3Hash) {
-        Document target;
-        if (state.requestedDocumentId != null) {
-            target = Document.findById(state.requestedDocumentId);
-            if (target == null) {
-                throw new WorkflowException("Document not found: " + state.requestedDocumentId);
-            }
-        } else {
-            Document doc = new Document();
-            doc.id = UUID.randomUUID();
-            doc.title = state.originalFilename;
-            doc.createdAt = Instant.now();
-            doc.updatedAt = Instant.now();
-            doc.persist();
-            target = doc;
-        }
-
-        Artifact artifact = new Artifact();
-        artifact.id = UUID.randomUUID();
-        artifact.documentId = target.id;
-        artifact.storagePath = "storage:" + artifact.id;
-        artifact.contentChecksum = blake3Hash;
-        artifact.createdAt = Instant.now();
-        artifact.status = ArtifactState.PENDING;
-        artifact.originalFilename = state.originalFilename;
-        artifact.importProvenanceJson = "{\"mechanism\":\""
-                + (state.jobType == WorkflowType.ADD_ARTIFACT ? "ADD_ARTIFACT" : "WEB_UPLOAD")
-                + "\",\"importOperationId\":\"" + state.jobId + "\"}";
-        artifact.physicalMetadataJson = "{\"size\":" + state.bytes.length
+        String physicalMetadataJson = "{\"size\":" + state.bytes.length
                 + ",\"mimeType\":\"application/pdf\",\"blake3\":\"" + blake3Hash + "\"}";
-        artifact.persist();
+        Artifact artifact = WorkflowService.findArtifactByJobProvenance(state.jobId);
+        Document target;
+        if (artifact != null) {
+            // Resume from STORAGE: a prior attempt already committed the rows. Reuse
+            // them (and republish/verify under the same artifact id) rather than
+            // creating a duplicate Document + Artifact.
+            target = Document.findById(artifact.documentId);
+            if (target == null) {
+                throw new WorkflowException("Document not found for existing artifact " + artifact.id);
+            }
+            artifact.contentChecksum = blake3Hash;
+            artifact.originalFilename = state.originalFilename;
+            artifact.physicalMetadataJson = physicalMetadataJson;
+        } else {
+            if (state.requestedDocumentId != null) {
+                target = Document.findById(state.requestedDocumentId);
+                if (target == null) {
+                    throw new WorkflowException("Document not found: " + state.requestedDocumentId);
+                }
+            } else {
+                Document doc = new Document();
+                doc.id = UUID.randomUUID();
+                doc.title = state.originalFilename;
+                doc.createdAt = Instant.now();
+                doc.updatedAt = Instant.now();
+                doc.persist();
+                target = doc;
+            }
+
+            artifact = new Artifact();
+            artifact.id = UUID.randomUUID();
+            artifact.documentId = target.id;
+            artifact.storagePath = "storage:" + artifact.id;
+            artifact.contentChecksum = blake3Hash;
+            artifact.createdAt = Instant.now();
+            artifact.status = ArtifactState.PENDING;
+            artifact.originalFilename = state.originalFilename;
+            artifact.importProvenanceJson = "{\"mechanism\":\""
+                    + (state.jobType == WorkflowType.ADD_ARTIFACT ? "ADD_ARTIFACT" : "WEB_UPLOAD")
+                    + "\",\"importOperationId\":\"" + state.jobId + "\"}";
+            artifact.physicalMetadataJson = physicalMetadataJson;
+            artifact.persist();
+        }
 
         target.updatedAt = Instant.now();
         target.persist();
@@ -417,7 +436,9 @@ public class ImportWorkflow implements Workflow {
                                 "Stage " + stage + " failed after " + MAX_RETRIES + " attempts: " + message,
                                 failure));
                     }
-                    return attemptStage(jobId, stage, action, attempt + 1);
+                    return Uni.createFrom().voidItem()
+                            .onItem().delayIt().by(Duration.ofMillis(RETRY_BACKOFF_MILLIS * attempt))
+                            .chain(() -> attemptStage(jobId, stage, action, attempt + 1));
                 });
     }
 

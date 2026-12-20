@@ -17,9 +17,12 @@ import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import io.smallrye.mutiny.subscription.Cancellable;
+import io.smallrye.mutiny.subscription.MultiEmitter;
 import org.jboss.logging.Logger;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -54,26 +57,114 @@ public class WorkflowStatusWebSocket {
         } catch (Exception e) {
             return Multi.createFrom().item(errorJson("Invalid job id: " + jobId));
         }
-        Uni<Multi<String>> lookup = Uni.createFrom().item(() -> {
-            WorkflowJob job;
-            try {
-                job = workflowService.getStatus(id);
-            } catch (Exception e) {
-                LOG.warnf(e, "Failed to read workflow job %s for WebSocket", id);
-                return Multi.createFrom().item(errorJson("Failed to load import job: " + id));
-            }
-            if (job == null) {
-                return Multi.createFrom().item(errorJson("Import job not found: " + id));
-            }
-            WorkflowStatus status = job.status != null ? job.status : WorkflowStatus.PENDING;
-            WorkflowStageEvent snapshot = snapshot(job, status);
-            if (isTerminal(status)) {
-                return Multi.createFrom().item(toJson(snapshot));
-            }
-            Multi<String> initial = Multi.createFrom().item(toJson(snapshot));
-            return Multi.createBy().concatenating().streams(initial, liveEvents(id));
-        }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
-        return lookup.onItem().transformToMulti(events -> events);
+        return Multi.createFrom().emitter(emitter -> {
+            final Object lock = new Object();
+            final List<WorkflowStageEvent> buffered = new ArrayList<>();
+            final boolean[] streaming = {false};
+            final boolean[] terminated = {false};
+            final AtomicReference<Cancellable> subscriptionRef = new AtomicReference<>();
+
+            emitter.onTermination(() -> {
+                synchronized (lock) {
+                    terminated[0] = true;
+                }
+                Cancellable current = subscriptionRef.get();
+                if (current != null) {
+                    current.cancel();
+                }
+            });
+
+            // Subscribe BEFORE reading the durable snapshot so events emitted while
+            // the lookup runs are buffered instead of lost. Otherwise a fast job can
+            // emit its terminal event in that window, leaving the client waiting
+            // forever for an event that already happened.
+            Cancellable cancellable = workflow.getStage(id).subscribe().with(
+                    event -> {
+                        synchronized (lock) {
+                            if (terminated[0]) {
+                                return;
+                            }
+                            if (!streaming[0]) {
+                                buffered.add(event);
+                                return;
+                            }
+                            if (emitEvent(emitter, event)) {
+                                terminated[0] = true;
+                                emitter.complete();
+                            }
+                        }
+                    },
+                    failure -> {
+                        synchronized (lock) {
+                            if (terminated[0]) {
+                                return;
+                            }
+                            terminated[0] = true;
+                            LOG.warnf(failure, "Workflow stream failed for job %s", id);
+                            emitter.emit(errorJson("Workflow stream failed"));
+                            emitter.complete();
+                        }
+                    });
+            subscriptionRef.set(cancellable);
+
+            Uni.createFrom().item(() -> loadSnapshot(id))
+                    .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
+                    .subscribe().with(outcome -> {
+                        synchronized (lock) {
+                            if (terminated[0]) {
+                                return;
+                            }
+                            if (outcome.error() != null) {
+                                terminated[0] = true;
+                                emitter.emit(errorJson(outcome.error()));
+                                emitter.complete();
+                                return;
+                            }
+                            String snapshotJson = toJson(outcome.snapshot());
+                            if (outcome.terminal()) {
+                                terminated[0] = true;
+                                emitter.emit(snapshotJson);
+                                emitter.complete();
+                                return;
+                            }
+                            emitter.emit(snapshotJson);
+                            streaming[0] = true;
+                            for (WorkflowStageEvent event : buffered) {
+                                if (terminated[0]) {
+                                    break;
+                                }
+                                if (emitEvent(emitter, event)) {
+                                    terminated[0] = true;
+                                    emitter.complete();
+                                }
+                            }
+                            buffered.clear();
+                        }
+                    }, failure -> {
+                        synchronized (lock) {
+                            if (terminated[0]) {
+                                return;
+                            }
+                            terminated[0] = true;
+                            LOG.warnf(failure, "Failed to load workflow job %s for WebSocket", id);
+                            emitter.emit(errorJson("Failed to load import job: " + id));
+                            emitter.complete();
+                        }
+                    });
+        });
+    }
+
+    /**
+     * Emits an event. Returns true when the event is terminal and the caller must
+     * mark the stream terminated and call {@code emitter.complete()}.
+     * Must be called while holding the emitter's lock.
+     */
+    private boolean emitEvent(MultiEmitter<? super String> emitter, WorkflowStageEvent event) {
+        String json = toJson(event);
+        if (json != null) {
+            emitter.emit(json);
+        }
+        return event.terminal();
     }
 
     @OnError
@@ -81,32 +172,19 @@ public class WorkflowStatusWebSocket {
         LOG.warnf(error, "Workflow status WebSocket error");
     }
 
-    private Multi<String> liveEvents(UUID jobId) {
-        return Multi.createFrom().emitter(emitter -> {
-            AtomicReference<Cancellable> subscription = new AtomicReference<>();
-            emitter.onTermination(() -> {
-                Cancellable current = subscription.get();
-                if (current != null) {
-                    current.cancel();
-                }
-            });
-            Cancellable cancellable = workflow.getStage(jobId).subscribe().with(
-                    event -> {
-                        String json = toJson(event);
-                        if (json != null) {
-                            emitter.emit(json);
-                        }
-                        if (event.terminal()) {
-                            emitter.complete();
-                        }
-                    },
-                    failure -> {
-                        LOG.warnf(failure, "Workflow stream failed for job %s", jobId);
-                        emitter.emit(errorJson("Workflow stream failed"));
-                        emitter.complete();
-                    });
-            subscription.set(cancellable);
-        });
+    private SnapshotOutcome loadSnapshot(UUID id) {
+        WorkflowJob job;
+        try {
+            job = workflowService.getStatus(id);
+        } catch (Exception e) {
+            LOG.warnf(e, "Failed to read workflow job %s for WebSocket", id);
+            return SnapshotOutcome.error("Failed to load import job: " + id);
+        }
+        if (job == null) {
+            return SnapshotOutcome.error("Import job not found: " + id);
+        }
+        WorkflowStatus status = job.status != null ? job.status : WorkflowStatus.PENDING;
+        return new SnapshotOutcome(snapshot(job, status), isTerminal(status), null);
     }
 
     private WorkflowStageEvent snapshot(WorkflowJob job, WorkflowStatus status) {
@@ -142,6 +220,12 @@ public class WorkflowStatusWebSocket {
             return objectMapper.writeValueAsString(Map.of("error", message));
         } catch (JsonProcessingException e) {
             return "{\"error\":\"Workflow status unavailable\"}";
+        }
+    }
+
+    private record SnapshotOutcome(WorkflowStageEvent snapshot, boolean terminal, String error) {
+        static SnapshotOutcome error(String message) {
+            return new SnapshotOutcome(null, true, message);
         }
     }
 }

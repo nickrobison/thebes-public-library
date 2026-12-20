@@ -1,8 +1,10 @@
 package com.nickrobison.tpl.workflow;
 
+import io.quarkus.runtime.StartupEvent;
 import io.quarkus.scheduler.Scheduled;
 import io.quarkus.scheduler.Scheduled.ConcurrentExecution;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
 import jakarta.transaction.Transactional;
 import org.jboss.logging.Logger;
 
@@ -23,9 +25,22 @@ public class WorkflowWorker {
     private static final int BATCH_SIZE = 10;
 
     private final WorkflowJobRunner jobRunner;
+    private final WorkflowService workflowService;
 
-    public WorkflowWorker(WorkflowJobRunner jobRunner) {
+    public WorkflowWorker(WorkflowJobRunner jobRunner, WorkflowService workflowService) {
         this.jobRunner = jobRunner;
+        this.workflowService = workflowService;
+    }
+
+    /**
+     * Restart recovery: jobs left RUNNING by the previous process go back on the
+     * queue so the poller resumes them from their persisted stage.
+     */
+    void onStart(@Observes StartupEvent ignored) {
+        int requeued = workflowService.requeueRunningJobs();
+        if (requeued > 0) {
+            LOG.infof("Requeued %d interrupted workflow job(s) after restart", requeued);
+        }
     }
 
     @Scheduled(

@@ -34,6 +34,21 @@ public class WorkflowService {
         }
     }
 
+    /**
+     * Requeues jobs left RUNNING by an interrupted process so the worker resumes
+     * them from their persisted {@code current_stage}. Only job types drained by
+     * {@link WorkflowWorker} are touched.
+     */
+    @Transactional
+    public int requeueRunningJobs() {
+        return WorkflowJob.update(
+                "status = ?1 where status = ?2 and (type = ?3 or type = ?4)",
+                WorkflowStatus.PENDING,
+                WorkflowStatus.RUNNING,
+                WorkflowType.IMPORT_SINGLE,
+                WorkflowType.ADD_ARTIFACT);
+    }
+
     @Transactional
     public void markStage(UUID id, WorkflowStage stage) {
         WorkflowJob job = WorkflowJob.findById(id);
@@ -90,7 +105,7 @@ public class WorkflowService {
         return artifact != null ? artifact.id : null;
     }
 
-    private static Artifact findArtifactByJobProvenance(UUID jobId) {
+    static Artifact findArtifactByJobProvenance(UUID jobId) {
         if (jobId == null) {
             return null;
         }

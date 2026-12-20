@@ -1,6 +1,7 @@
 package com.nickrobison.tpl.search;
 
 import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
+import co.elastic.clients.elasticsearch._types.ElasticsearchException;
 import co.elastic.clients.elasticsearch._types.query_dsl.QueryBuilders;
 import co.elastic.clients.elasticsearch.core.IndexRequest;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
@@ -69,6 +70,13 @@ public class ElasticIndex implements LibraryIndex {
     private static boolean isAlreadyExists(Throwable failure) {
         Throwable current = failure;
         while (current != null) {
+            if (current instanceof ElasticsearchException esException && esException.error() != null) {
+                String type = esException.error().type();
+                if ("resource_already_exists_exception".equals(type)
+                        || "index_already_exists_exception".equals(type)) {
+                    return true;
+                }
+            }
             String message = current.getMessage();
             if (message != null && (message.contains("resource_already_exists_exception")
                     || message.contains("index_already_exists_exception"))) {
@@ -87,10 +95,7 @@ public class ElasticIndex implements LibraryIndex {
                     .document(entry));
 
             return Uni.createFrom().completionStage(client.index(request).minimalCompletionStage())
-                    .onItem().transformToUni(response -> {
-                        // TODO: Handle response?
-                        return Uni.createFrom().voidItem();
-                    });
+                    .onItem().transformToUni(response -> Uni.createFrom().voidItem());
         }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
     }
 

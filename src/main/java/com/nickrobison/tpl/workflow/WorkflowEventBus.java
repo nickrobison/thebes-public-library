@@ -25,9 +25,7 @@ public class WorkflowEventBus {
             return;
         }
         try {
-            synchronized (processor) {
-                processor.onNext(event);
-            }
+            processor.onNext(event);
         } catch (Throwable t) {
             LOG.warnf(t, "Failed to publish workflow event for job %s", event.jobId());
         }

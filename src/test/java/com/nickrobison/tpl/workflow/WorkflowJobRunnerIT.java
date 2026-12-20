@@ -276,4 +276,63 @@ public class WorkflowJobRunnerIT {
         assertEquals(1, Document.count("title = ?1", "resumed.pdf"));
         waitForSearch(documentId, token);
     }
+
+    @Test
+    public void resumeFromStorageReusesExistingRowsAndStoredBytes() throws Exception {
+        String token = "thebesstorage" + UUID.randomUUID().toString().replace("-", "");
+        byte[] pdf = generatePdf(token);
+        UUID jobId = UUID.randomUUID();
+        UUID documentId = UUID.randomUUID();
+        UUID artifactId = UUID.randomUUID();
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            Document doc = new Document();
+            doc.id = documentId;
+            doc.title = "storage-resume.pdf";
+            doc.createdAt = Instant.now();
+            doc.updatedAt = Instant.now();
+            doc.persist();
+
+            Artifact artifact = new Artifact();
+            artifact.id = artifactId;
+            artifact.documentId = documentId;
+            artifact.storagePath = "storage:" + artifact.id;
+            artifact.contentChecksum = "stale";
+            artifact.createdAt = Instant.now();
+            artifact.status = ArtifactState.AVAILABLE;
+            artifact.originalFilename = "storage-resume.pdf";
+            artifact.importProvenanceJson = "{\"mechanism\":\"WEB_UPLOAD\",\"importOperationId\":\"" + jobId + "\"}";
+            artifact.persist();
+        });
+        // Temp input is gone; the artifact is already durable. A crash after STORAGE
+        // committed checkpoints STORAGE and must resume without duplicating rows.
+        storage.save(artifactId, new ByteArrayInputStream(pdf), "stale");
+
+        WorkflowJob job = new WorkflowJob();
+        job.id = jobId;
+        job.type = WorkflowType.IMPORT_SINGLE;
+        job.status = WorkflowStatus.PENDING;
+        job.currentStage = WorkflowStage.STORAGE.name();
+        job.payload = "{\"tempInputRef\":\"missing-temp-ref\",\"originalFilename\":\"storage-resume.pdf\"}";
+        job.submittedAt = Instant.now();
+        QuarkusTransaction.requiringNew().run(job::persist);
+
+        assertTrue(runner.claim(job.id));
+        runner.run(job.id);
+
+        WorkflowJob done = waitFor(job.id, WorkflowStatus.COMPLETED, Duration.ofSeconds(30));
+        assertNotNull(done);
+        assertEquals(WorkflowStatus.COMPLETED, done.status);
+        assertEquals(WorkflowStage.COMPLETED.name(), done.currentStage);
+        assertEquals(1, Document.count("title = ?1", "storage-resume.pdf"),
+                "resume from STORAGE must not duplicate the document");
+        assertEquals(1, Artifact.count("importProvenanceJson LIKE ?1", "%\"" + jobId + "\"%"),
+                "resume from STORAGE must not duplicate the artifact");
+
+        Artifact artifact = Artifact.findById(artifactId);
+        assertNotNull(artifact);
+        assertEquals(documentId, artifact.documentId);
+        assertEquals(ArtifactState.AVAILABLE, artifact.status);
+        waitForSearch(documentId, token);
+    }
 }
