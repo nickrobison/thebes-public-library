@@ -20,7 +20,7 @@ public class BulkImportWorkflow {
     public BulkImportResult run(Path dir, boolean recursive) throws Exception {
         BulkImportResult result = bulkImportService.importDirectory(dir, recursive);
 
-        WorkflowJob parent = WorkflowJob.findById(UUID.fromString(result.parentId));
+        WorkflowJob parent = WorkflowJob_.repo().findById(UUID.fromString(result.parentId));
         if (parent != null) {
             parent.status = WorkflowStatus.COMPLETED;
             parent.completedAt = Instant.now();
@@ -30,6 +30,6 @@ public class BulkImportWorkflow {
     }
 
     public long countChildren(UUID parentId, WorkflowStatus status) {
-        return WorkflowJob.count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, status);
+        return WorkflowJob_.repo().count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, status);
     }
 }

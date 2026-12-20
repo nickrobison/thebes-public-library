@@ -27,7 +27,7 @@ public class WorkflowServiceIT {
         job.submittedAt = Instant.now();
         service.submit(job);
         // Restart-resilience: job state preserved in PG
-        WorkflowJob reloaded = WorkflowJob.findById(job.id);
+        WorkflowJob reloaded = WorkflowJob_.repo().findById(job.id);
         assertEquals(WorkflowStatus.PENDING, reloaded.status);
     }
 
@@ -44,7 +44,7 @@ public class WorkflowServiceIT {
 
         service.retry(job.id);
 
-        WorkflowJob reloaded = WorkflowJob.findById(job.id);
+        WorkflowJob reloaded = WorkflowJob_.repo().findById(job.id);
         assertEquals(WorkflowStatus.PENDING, reloaded.status);
         assertNull(reloaded.failureReason);
         assertEquals(0, reloaded.retryCount);
@@ -71,16 +71,16 @@ public class WorkflowServiceIT {
         bulkJob.submittedAt = Instant.now();
         bulkJob.persist();
 
-        WorkflowJob.flush();
+        WorkflowJob_.repo().flush();
 
         int requeued = service.requeueRunningJobs();
         assertTrue(requeued >= 1);
-        WorkflowJob.getEntityManager().clear();
+        WorkflowJob_.repo().getSession().clear();
 
-        WorkflowJob recovered = WorkflowJob.findById(importId);
+        WorkflowJob recovered = WorkflowJob_.repo().findById(importId);
         assertEquals(WorkflowStatus.PENDING, recovered.status);
         assertEquals(WorkflowStage.TEXT_EXTRACTION.name(), recovered.currentStage);
-        WorkflowJob untouchedBulk = WorkflowJob.findById(bulkId);
+        WorkflowJob untouchedBulk = WorkflowJob_.repo().findById(bulkId);
         assertEquals(WorkflowStatus.RUNNING, untouchedBulk.status);
     }
 }

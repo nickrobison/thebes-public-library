@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.nickrobison.tpl.model.ImportOperation;
+import com.nickrobison.tpl.model.ImportOperation_;
 import com.nickrobison.tpl.workflow.WorkflowJob;
+import com.nickrobison.tpl.workflow.WorkflowJob_;
 import com.nickrobison.tpl.workflow.WorkflowStatus;
 import com.nickrobison.tpl.workflow.WorkflowType;
 import io.quarkus.test.junit.QuarkusTest;
@@ -57,40 +59,41 @@ public class BulkImportServiceIT {
                 before = s.map(Path::toString).sorted().toList();
             }
 
-            long singlesBefore = WorkflowJob.count("type = ?1", WorkflowType.IMPORT_SINGLE);
-            long pendingBefore =
-                    WorkflowJob.count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.PENDING);
-            long opsBefore = ImportOperation.count();
+            long singlesBefore = WorkflowJob_.repo().count("type = ?1", WorkflowType.IMPORT_SINGLE);
+            long pendingBefore = WorkflowJob_.repo()
+                    .count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.PENDING);
+            long opsBefore = ImportOperation_.repo().count();
             BulkImportResult result = service.importDirectory(dir, true);
 
             assertEquals(3, result.fileCount);
             assertEquals(3, result.files.size());
 
-            WorkflowJob parent = WorkflowJob.findById(UUID.fromString(result.parentId));
+            WorkflowJob parent = WorkflowJob_.repo().findById(UUID.fromString(result.parentId));
             assertNotNull(parent);
             assertEquals(WorkflowType.IMPORT_BULK, parent.type);
 
-            assertEquals(3, WorkflowJob.count("type = ?1", WorkflowType.IMPORT_SINGLE) - singlesBefore);
+            assertEquals(3, WorkflowJob_.repo().count("type = ?1", WorkflowType.IMPORT_SINGLE) - singlesBefore);
 
-            ImportOperation op = ImportOperation.findById(UUID.fromString(result.parentId));
+            ImportOperation op = ImportOperation_.repo().findById(UUID.fromString(result.parentId));
             assertNotNull(op);
             assertEquals("LOCAL_DIRECTORY", op.mechanism);
             assertEquals(dir.toString(), op.sourcePath);
-            assertEquals(opsBefore + 1, ImportOperation.count());
+            assertEquals(opsBefore + 1, ImportOperation_.repo().count());
 
             try (Stream<Path> s = Files.walk(dir)) {
                 assertEquals(before, s.map(Path::toString).sorted().toList());
             }
 
-            WorkflowJob oneChild = WorkflowJob.find(
-                            "type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.PENDING)
+            WorkflowJob oneChild = WorkflowJob_.repo()
+                    .find("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.PENDING)
                     .firstResult();
             assertNotNull(oneChild);
             oneChild.status = WorkflowStatus.FAILED;
             oneChild.persist();
             assertEquals(
                     pendingBefore + 2,
-                    WorkflowJob.count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.PENDING));
+                    WorkflowJob_.repo()
+                            .count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.PENDING));
         } finally {
             try (Stream<Path> s = Files.walk(dir)) {
                 s.sorted(Comparator.reverseOrder()).forEach(p -> {

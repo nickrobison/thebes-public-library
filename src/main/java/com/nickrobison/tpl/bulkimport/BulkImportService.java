@@ -1,12 +1,12 @@
 package com.nickrobison.tpl.bulkimport;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.model.ImportOperation;
 import com.nickrobison.tpl.workflow.WorkflowJob;
 import com.nickrobison.tpl.workflow.WorkflowPayload;
 import com.nickrobison.tpl.workflow.WorkflowStatus;
 import com.nickrobison.tpl.workflow.WorkflowType;
 import jakarta.enterprise.context.ApplicationScoped;
+import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -1,6 +1,7 @@
 package com.nickrobison.tpl.workflow;
 
-import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
+import io.quarkus.data.hibernate.ManagedEntity;
+import io.quarkus.data.hibernate.ManagedRepository;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -12,7 +13,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "workflow_jobs")
-public class WorkflowJob extends PanacheEntityBase {
+public class WorkflowJob implements ManagedEntity.CustomId {
     @Id
     public UUID id = UUID.randomUUID();
 
@@ -29,7 +30,5 @@ public class WorkflowJob extends PanacheEntityBase {
     public Instant submittedAt;
     public Instant completedAt;
 
-    public static WorkflowJob findById(UUID id) {
-        return find("id", id).firstResult();
-    }
+    public interface Repo extends ManagedRepository.CustomId<WorkflowJob, UUID> {}
 }

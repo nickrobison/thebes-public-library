@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.nickrobison.tpl.model.Artifact;
 import com.nickrobison.tpl.model.Document;
 import com.nickrobison.tpl.workflow.WorkflowJob;
+import com.nickrobison.tpl.workflow.WorkflowJob_;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
@@ -239,7 +240,7 @@ public class LibraryResourceIT {
                 .body("[0].type", equalTo("ADD_ARTIFACT"));
 
         inTransaction(() -> {
-            WorkflowJob.findById(UUID.fromString(jobId)).delete();
+            WorkflowJob_.repo().findById(UUID.fromString(jobId)).delete();
             testDoc.delete();
         });
     }

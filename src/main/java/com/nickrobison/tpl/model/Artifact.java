@@ -1,6 +1,7 @@
 package com.nickrobison.tpl.model;
 
-import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
+import io.quarkus.data.hibernate.ManagedEntity;
+import io.quarkus.data.hibernate.ManagedRepository;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -12,7 +13,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "artifacts")
-public class Artifact extends PanacheEntityBase {
+public class Artifact implements ManagedEntity.CustomId {
     @Id
     public UUID id = UUID.randomUUID();
 
@@ -29,4 +30,6 @@ public class Artifact extends PanacheEntityBase {
     public String failureReason;
     public boolean isPreferred = false;
     public Instant createdAt;
+
+    public interface Repo extends ManagedRepository.CustomId<Artifact, UUID> {}
 }

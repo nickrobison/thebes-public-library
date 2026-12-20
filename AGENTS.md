@@ -3,7 +3,7 @@
 ## Project Overview
 
 **React + TanStack Router frontend** (Vite, Tailwind v4, React 18) served from `/frontend`  
-**Quarkus 3.39.2 backend** (Java 25, Panache/Hibernate, PostgreSQL, Flyway) in `src/main/java`  
+**Quarkus 4.0.2 backend** (Java 25, Quarkus Data Hibernate, PostgreSQL, Flyway) in `src/main/java`  
 **Async DB-backed job pipeline** for document imports and artifact processing  
 **Dev mode**: `quarkus.observability.enabled=false` (no Grafana/LGTM); Podman Dev Services for Postgres
 
@@ -47,7 +47,7 @@ cd frontend && npm run test:e2e
 ### Backend Package Structure
 ```
 com.nickrobison.tpl
-├── model/              # Panache entities: Document, Artifact, ArtifactState, ImportOperation
+├── model/              # Managed entities (Quarkus Data Hibernate): Document, Artifact, ArtifactState, ImportOperation
 ├── resource/           # JAX-RS endpoints: UploadResource, LibraryResource, FailedItemsResource
 ├── workflow/           # Durable job pipeline (see Workflow Pipeline below)
 ├── storage/            # Storage interface + FilesystemStorage/ZfsStorage impls

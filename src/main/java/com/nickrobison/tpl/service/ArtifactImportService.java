@@ -1,10 +1,9 @@
 package com.nickrobison.tpl.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.model.Artifact;
 import com.nickrobison.tpl.model.ArtifactState;
 import com.nickrobison.tpl.model.Document;
+import com.nickrobison.tpl.model.Document_;
 import com.nickrobison.tpl.workflow.ImportWorkflow.WorkflowException;
 import com.nickrobison.tpl.workflow.WorkflowService;
 import com.nickrobison.tpl.workflow.WorkflowType;
@@ -12,6 +11,8 @@ import io.opentelemetry.instrumentation.annotations.WithSpan;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.ByteArrayInputStream;
 import java.time.Instant;
@@ -63,7 +64,7 @@ public class ArtifactImportService {
             // Resume from STORAGE: a prior attempt already committed the rows. Reuse
             // them (and republish/verify under the same artifact id) rather than
             // creating a duplicate Document + Artifact.
-            target = Document.findById(artifact.documentId);
+            target = Document_.repo().findById(artifact.documentId);
             if (target == null) {
                 throw new WorkflowException("Document not found for existing artifact " + artifact.id);
             }
@@ -72,7 +73,7 @@ public class ArtifactImportService {
             artifact.physicalMetadataJson = physicalMetadataJson;
         } else {
             if (requestedDocumentId != null) {
-                target = Document.findById(requestedDocumentId);
+                target = Document_.repo().findById(requestedDocumentId);
                 if (target == null) {
                     throw new WorkflowException("Document not found: " + requestedDocumentId);
                 }
@@ -114,7 +115,7 @@ public class ArtifactImportService {
     private String toJson(Object value) {
         try {
             return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new WorkflowException("Failed to serialize artifact metadata: " + safeMessage(e), e);
         }
     }

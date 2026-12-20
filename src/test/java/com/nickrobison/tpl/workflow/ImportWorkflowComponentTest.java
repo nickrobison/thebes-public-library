@@ -13,7 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.checksum.Blake3Checksum;
 import com.nickrobison.tpl.metrics.ImportMetrics;
 import com.nickrobison.tpl.search.FTSEntry;
@@ -32,6 +31,8 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -42,7 +43,8 @@ import java.util.UUID;
 @QuarkusComponentTest
 class ImportWorkflowComponentTest {
 
-    private static final ObjectMapper TEST_MAPPER = new ObjectMapper().findAndRegisterModules();
+    private static final ObjectMapper TEST_MAPPER =
+            JsonMapper.builder().findAndAddModules().build();
 
     @Inject
     ImportWorkflow workflow;
@@ -85,7 +87,7 @@ class ImportWorkflowComponentTest {
         @Produces
         @Singleton
         ObjectMapper objectMapper() {
-            return new ObjectMapper().findAndRegisterModules();
+            return JsonMapper.builder().findAndAddModules().build();
         }
     }
 

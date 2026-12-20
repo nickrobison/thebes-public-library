@@ -1,6 +1,7 @@
 package com.nickrobison.tpl.workflow;
 
 import com.nickrobison.tpl.model.Artifact;
+import com.nickrobison.tpl.model.Artifact_;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
@@ -19,12 +20,12 @@ public class WorkflowService {
 
     @Transactional
     public WorkflowJob getStatus(UUID id) {
-        return WorkflowJob.findById(id);
+        return WorkflowJob_.repo().findById(id);
     }
 
     @Transactional
     public void retry(UUID id) {
-        WorkflowJob job = WorkflowJob.findById(id);
+        WorkflowJob job = WorkflowJob_.repo().findById(id);
         if (job != null) {
             job.status = WorkflowStatus.PENDING;
             job.completedAt = null;
@@ -41,17 +42,18 @@ public class WorkflowService {
      */
     @Transactional
     public int requeueRunningJobs() {
-        return WorkflowJob.update(
-                "status = ?1 where status = ?2 and (type = ?3 or type = ?4)",
-                WorkflowStatus.PENDING,
-                WorkflowStatus.RUNNING,
-                WorkflowType.IMPORT_SINGLE,
-                WorkflowType.ADD_ARTIFACT);
+        return Math.toIntExact(WorkflowJob_.repo()
+                .update(
+                        "status = ?1 where status = ?2 and (type = ?3 or type = ?4)",
+                        WorkflowStatus.PENDING,
+                        WorkflowStatus.RUNNING,
+                        WorkflowType.IMPORT_SINGLE,
+                        WorkflowType.ADD_ARTIFACT));
     }
 
     @Transactional
     public void markStage(UUID id, WorkflowStage stage) {
-        WorkflowJob job = WorkflowJob.findById(id);
+        WorkflowJob job = WorkflowJob_.repo().findById(id);
         if (job != null) {
             job.currentStage = stage.name();
             job.persist();
@@ -60,7 +62,7 @@ public class WorkflowService {
 
     @Transactional
     public void incrementRetry(UUID id) {
-        WorkflowJob job = WorkflowJob.findById(id);
+        WorkflowJob job = WorkflowJob_.repo().findById(id);
         if (job != null) {
             job.retryCount++;
             job.persist();
@@ -69,7 +71,7 @@ public class WorkflowService {
 
     @Transactional
     public void markCompleted(UUID id) {
-        WorkflowJob job = WorkflowJob.findById(id);
+        WorkflowJob job = WorkflowJob_.repo().findById(id);
         if (job != null) {
             job.currentStage = WorkflowStage.COMPLETED.name();
             job.status = WorkflowStatus.COMPLETED;
@@ -81,7 +83,7 @@ public class WorkflowService {
 
     @Transactional
     public void markFailed(UUID id, String failureReason) {
-        WorkflowJob job = WorkflowJob.findById(id);
+        WorkflowJob job = WorkflowJob_.repo().findById(id);
         if (job != null) {
             job.status = WorkflowStatus.FAILED;
             job.failureReason = truncate(failureReason);
@@ -109,7 +111,8 @@ public class WorkflowService {
         if (jobId == null) {
             return null;
         }
-        return Artifact.find("importProvenanceJson LIKE ?1", "%\"importOperationId\":\"" + jobId + "\"%")
+        return Artifact_.repo()
+                .find("importProvenanceJson LIKE ?1", "%\"importOperationId\":\"" + jobId + "\"%")
                 .firstResult();
     }
 
