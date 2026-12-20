@@ -12,10 +12,10 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class WorkflowEventBusTest {
+class WorkflowEventBusTest {
 
     @Test
-    public void streamsOnlyEventsForRequestedJob() throws Exception {
+    void streamsOnlyEventsForRequestedJob() throws Exception {
         WorkflowEventBus bus = new WorkflowEventBus();
         UUID jobOne = UUID.randomUUID();
         UUID jobTwo = UUID.randomUUID();
@@ -54,7 +54,7 @@ public class WorkflowEventBusTest {
     }
 
     @Test
-    public void publishIgnoresNullOrMalformedEventsAndEmptyStream() {
+    void publishIgnoresNullOrMalformedEventsAndEmptyStream() {
         WorkflowEventBus bus = new WorkflowEventBus();
         assertDoesNotThrow(() -> bus.publish(null));
         assertDoesNotThrow(() -> bus.publish(new WorkflowStageEvent(null, WorkflowStage.VALIDATION,

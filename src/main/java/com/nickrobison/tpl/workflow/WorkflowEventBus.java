@@ -31,8 +31,8 @@ public class WorkflowEventBus {
         publishLock.lock();
         try {
             processor.onNext(event);
-        } catch (Throwable t) {
-            LOG.warnf(t, "Failed to publish workflow event for job %s", event.jobId());
+        } catch (Exception e) {
+            LOG.warnf(e, "Failed to publish workflow event for job %s", event.jobId());
         } finally {
             publishLock.unlock();
         }

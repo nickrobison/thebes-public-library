@@ -16,7 +16,7 @@ import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import io.smallrye.mutiny.subscription.Cancellable;
 import io.smallrye.mutiny.subscription.MultiEmitter;
-import jakarta.inject.Singleton;
+import jakarta.enterprise.context.ApplicationScoped;
 import org.jboss.logging.Logger;
 
 import java.util.ArrayList;
@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * terminal status (COMPLETED/FAILED). Unknown/invalid job ids receive an error
  * message and the stream completes.
  */
-@Singleton
+@ApplicationScoped
 @WebSocket(path = "/api/v1/imports/{jobId}/stream")
 public class WorkflowStatusWebSocket {
 
@@ -51,113 +51,10 @@ public class WorkflowStatusWebSocket {
         final UUID id;
         try {
             id = UUID.fromString(jobId);
-        } catch (Exception e) {
+        } catch (Exception _) {
             return Multi.createFrom().item(WorkflowStatusMessage.error("Invalid job id: " + jobId));
         }
-        return Multi.createFrom().emitter(emitter -> {
-            final Object lock = new Object();
-            final List<WorkflowStageEvent> buffered = new ArrayList<>();
-            final boolean[] streaming = {false};
-            final boolean[] terminated = {false};
-            final AtomicReference<Cancellable> subscriptionRef = new AtomicReference<>();
-
-            emitter.onTermination(() -> {
-                synchronized (lock) {
-                    terminated[0] = true;
-                }
-                Cancellable current = subscriptionRef.get();
-                if (current != null) {
-                    current.cancel();
-                }
-            });
-
-            // Subscribe BEFORE reading the durable snapshot so events emitted while
-            // the lookup runs are buffered instead of lost. Otherwise a fast job can
-            // emit its terminal event in that window, leaving the client waiting
-            // forever for an event that already happened.
-            Cancellable cancellable = workflow.getStage(id).subscribe().with(
-                    event -> {
-                        synchronized (lock) {
-                            if (terminated[0]) {
-                                return;
-                            }
-                            if (!streaming[0]) {
-                                buffered.add(event);
-                                return;
-                            }
-                            if (emitEvent(emitter, event)) {
-                                terminated[0] = true;
-                                emitter.complete();
-                            }
-                        }
-                    },
-                    failure -> {
-                        synchronized (lock) {
-                            if (terminated[0]) {
-                                return;
-                            }
-                            terminated[0] = true;
-                            LOG.warnf(failure, "Workflow stream failed for job %s", id);
-                            emitter.emit(WorkflowStatusMessage.error("Workflow stream failed"));
-                            emitter.complete();
-                        }
-                    });
-            subscriptionRef.set(cancellable);
-
-            Uni.createFrom().item(() -> loadSnapshot(id))
-                    .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
-                    .subscribe().with(outcome -> {
-                        synchronized (lock) {
-                            if (terminated[0]) {
-                                return;
-                            }
-                            if (outcome.error() != null) {
-                                terminated[0] = true;
-                                emitter.emit(WorkflowStatusMessage.error(outcome.error()));
-                                emitter.complete();
-                                return;
-                            }
-                            if (outcome.terminal()) {
-                                terminated[0] = true;
-                                emitter.emit(outcome.snapshot());
-                                emitter.complete();
-                                return;
-                            }
-                            emitter.emit(outcome.snapshot());
-                            streaming[0] = true;
-                            for (WorkflowStageEvent event : buffered) {
-                                if (terminated[0]) {
-                                    break;
-                                }
-                                if (emitEvent(emitter, event)) {
-                                    terminated[0] = true;
-                                    emitter.complete();
-                                }
-                            }
-                            buffered.clear();
-                        }
-                    }, failure -> {
-                        synchronized (lock) {
-                            if (terminated[0]) {
-                                return;
-                            }
-                            terminated[0] = true;
-                            LOG.warnf(failure, "Failed to load workflow job %s for WebSocket", id);
-                            emitter.emit(WorkflowStatusMessage.error("Failed to load import job: " + id));
-                            emitter.complete();
-                        }
-                    });
-        });
-    }
-
-    /**
-     * Emits an event. Returns true when the event is terminal and the caller must
-     * mark the stream terminated and call {@code emitter.complete()}.
-     * Must be called while holding the emitter's lock.
-     */
-    private boolean emitEvent(MultiEmitter<? super WorkflowStatusMessage> emitter, WorkflowStageEvent event) {
-        emitter.emit(WorkflowStatusMessage.from(event));
-        return event.terminal();
+        return Multi.createFrom().emitter(emitter -> new StatusStream(id, emitter).start());
     }
 
     @OnError
@@ -202,6 +99,137 @@ public class WorkflowStatusWebSocket {
     private record SnapshotOutcome(WorkflowStatusMessage snapshot, boolean terminal, String error) {
         static SnapshotOutcome error(String message) {
             return new SnapshotOutcome(null, true, message);
+        }
+    }
+
+    /**
+     * Per-connection stream state. Keeps the lock/emitter/buffer coordination in
+     * small focused methods instead of one large lambda.
+     */
+    private final class StatusStream {
+
+        private final UUID jobId;
+        private final MultiEmitter<? super WorkflowStatusMessage> emitter;
+        private final Object lock = new Object();
+        private final List<WorkflowStageEvent> buffered = new ArrayList<>();
+        private final AtomicReference<Cancellable> subscriptionRef = new AtomicReference<>();
+        private boolean streaming;
+        private boolean terminated;
+
+        private StatusStream(UUID jobId, MultiEmitter<? super WorkflowStatusMessage> emitter) {
+            this.jobId = jobId;
+            this.emitter = emitter;
+        }
+
+        private void start() {
+            emitter.onTermination(this::onTermination);
+            subscribeToStageEvents();
+            loadSnapshotAsync();
+        }
+
+        private void onTermination() {
+            synchronized (lock) {
+                terminated = true;
+            }
+            Cancellable current = subscriptionRef.get();
+            if (current != null) {
+                current.cancel();
+            }
+        }
+
+        private void subscribeToStageEvents() {
+            // Subscribe BEFORE reading the durable snapshot so events emitted while
+            // the lookup runs are buffered instead of lost. Otherwise a fast job can
+            // emit its terminal event in that window, leaving the client waiting
+            // forever for an event that already happened.
+            Cancellable cancellable = workflow.getStage(jobId).subscribe().with(this::onEvent, this::onStreamFailure);
+            subscriptionRef.set(cancellable);
+        }
+
+        private void onEvent(WorkflowStageEvent event) {
+            synchronized (lock) {
+                if (terminated) {
+                    return;
+                }
+                if (!streaming) {
+                    buffered.add(event);
+                    return;
+                }
+                emitOrComplete(event);
+            }
+        }
+
+        private void onStreamFailure(Throwable failure) {
+            synchronized (lock) {
+                if (terminated) {
+                    return;
+                }
+                terminated = true;
+                LOG.warnf(failure, "Workflow stream failed for job %s", jobId);
+                fail("Workflow stream failed");
+            }
+        }
+
+        private void loadSnapshotAsync() {
+            Uni.createFrom().item(() -> loadSnapshot(jobId))
+                    .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
+                    .subscribe().with(this::onSnapshot, this::onSnapshotFailure);
+        }
+
+        private void onSnapshot(SnapshotOutcome outcome) {
+            synchronized (lock) {
+                if (terminated) {
+                    return;
+                }
+                if (outcome.error() != null) {
+                    terminated = true;
+                    fail(outcome.error());
+                    return;
+                }
+                if (outcome.terminal()) {
+                    terminated = true;
+                    emitter.emit(outcome.snapshot());
+                    emitter.complete();
+                    return;
+                }
+                deliverSnapshotAndBuffered(outcome.snapshot());
+            }
+        }
+
+        private void onSnapshotFailure(Throwable failure) {
+            synchronized (lock) {
+                if (terminated) {
+                    return;
+                }
+                terminated = true;
+                LOG.warnf(failure, "Failed to load workflow job %s for WebSocket", jobId);
+                fail("Failed to load import job: " + jobId);
+            }
+        }
+
+        private void deliverSnapshotAndBuffered(WorkflowStatusMessage snapshot) {
+            emitter.emit(snapshot);
+            streaming = true;
+            for (WorkflowStageEvent event : buffered) {
+                if (terminated) {
+                    break;
+                }
+                emitOrComplete(event);
+            }
+            buffered.clear();
+        }
+
+        private void emitOrComplete(WorkflowStageEvent event) {
+            emitter.emit(WorkflowStatusMessage.from(event));
+            if (event.terminal()) {
+                terminated = true;
+                emitter.complete();
+            }
+        }
+
+        private void fail(String message) {
+            emitter.emit(WorkflowStatusMessage.error(message));
+            emitter.complete();
         }
     }
 }

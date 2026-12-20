@@ -35,8 +35,8 @@ public class ElasticIndex implements LibraryIndex {
         try {
             createIndex().await().indefinitely();
             LOG.infof("Elasticsearch index %s ready", FST_INDEX);
-        } catch (Throwable t) {
-            LOG.errorf(t, "Failed to initialize Elasticsearch index %s; indexing stages will fail until it is available", FST_INDEX);
+        } catch (Exception e) {
+            LOG.errorf(e, "Failed to initialize Elasticsearch index %s; indexing stages will fail until it is available", FST_INDEX);
         }
     }
 
@@ -53,7 +53,7 @@ public class ElasticIndex implements LibraryIndex {
                                     .index(FST_INDEX)
                                     .mappings(m -> m
                                             .properties("id", p -> p.keyword(k -> k))
-                                            .properties("content", p -> p.text(t -> t))
+                                            .properties(FTS_FIELD, p -> p.text(t -> t))
                                             .properties("tags", p -> p.flattened(f -> f))))
                             .minimalCompletionStage())
                             .onItem().transformToUni(response -> Uni.createFrom().voidItem())

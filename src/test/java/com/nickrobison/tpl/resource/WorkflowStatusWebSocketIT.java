@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
-public class WorkflowStatusWebSocketIT {
+class WorkflowStatusWebSocketIT {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -95,7 +95,7 @@ public class WorkflowStatusWebSocketIT {
     }
 
     @Test
-    public void streamsStageEventsUntilCompleted() throws Exception {
+    void streamsStageEventsUntilCompleted() throws Exception {
         byte[] pdf = generatePdf();
         String ref = tempInput.store(new ByteArrayInputStream(pdf));
         WorkflowJob job = new WorkflowJob();
@@ -157,7 +157,7 @@ public class WorkflowStatusWebSocketIT {
     }
 
     @Test
-    public void unknownJobReturnsErrorPayload() throws Exception {
+    void unknownJobReturnsErrorPayload() throws Exception {
         CollectingListener listener = new CollectingListener();
         WebSocket socket = connect(streamUri(UUID.randomUUID().toString()), listener);
         try {
@@ -171,7 +171,7 @@ public class WorkflowStatusWebSocketIT {
     }
 
     @Test
-    public void invalidJobIdReturnsErrorPayload() throws Exception {
+    void invalidJobIdReturnsErrorPayload() throws Exception {
         CollectingListener listener = new CollectingListener();
         WebSocket socket = connect(streamUri("not-a-uuid"), listener);
         try {

@@ -41,6 +41,7 @@ public class ImportWorkflow implements Workflow {
     private static final int MAX_RETRIES = 3;
     private static final long RETRY_BACKOFF_MILLIS = 100;
     private static final int MAX_MESSAGE_LENGTH = 1000;
+    private static final String UNKNOWN_WORKFLOW_FAILURE = "Unknown workflow failure";
 
     private final WorkflowService workflowService;
     private final ArtifactImportService artifactImportService;
@@ -181,7 +182,6 @@ public class ImportWorkflow implements Workflow {
 
     private Uni<Void> loadSourceBytes(StageState state) {
         return Uni.createFrom().deferred(() -> {
-            Throwable tempFailure;
             try (InputStream inputStream = tempInput.load(state.tempRef)) {
                 byte[] bytes = inputStream.readAllBytes();
                 if (bytes.length == 0) {
@@ -192,41 +192,58 @@ public class ImportWorkflow implements Workflow {
             } catch (WorkflowException e) {
                 return Uni.createFrom().failure(e);
             } catch (Exception e) {
-                tempFailure = e;
+                return loadStoredBytesOrFail(state, e);
             }
-
-            // If the work already reached storage before a failure/restart, temp input
-            // may have been cleaned up. Fall back to the durable artifact bytes. This
-            // includes STORAGE: the stage checkpoints before publishing, so a crash
-            // after commit can resume from STORAGE with the temp file already gone.
-            WorkflowStage current = state.currentStage;
-            if (current != null
-                    && current.ordinal() >= WorkflowStage.STORAGE.ordinal()
-                    && current != WorkflowStage.COMPLETED) {
-                try {
-                    UUID artifactId = workflowService.findArtifactIdByJobProvenance(state.jobId);
-                    if (artifactId != null) {
-                        try (InputStream stored = storage.load(artifactId)) {
-                            byte[] bytes = stored.readAllBytes();
-                            if (bytes.length == 0) {
-                                return Uni.createFrom().failure(
-                                        new WorkflowException("Stored artifact bytes are empty for job " + state.jobId));
-                            }
-                            state.bytes = bytes;
-                            state.artifactId = artifactId;
-                            return Uni.createFrom().voidItem();
-                        }
-                    }
-                } catch (WorkflowException e) {
-                    return Uni.createFrom().failure(e);
-                } catch (Exception fallbackFailure) {
-                    LOG.warnf(fallbackFailure, "Failed to fall back to stored artifact bytes for job %s", state.jobId);
-                }
-            }
-            return Uni.createFrom().failure(new WorkflowException(
-                    "Failed to load uploaded PDF for tempInputRef " + state.tempRef + ": " + safeMessage(tempFailure),
-                    tempFailure));
         });
+    }
+
+    private Uni<Void> loadStoredBytesOrFail(StageState state, Exception tempFailure) {
+        // If the work already reached storage before a failure/restart, temp input
+        // may have been cleaned up. Fall back to the durable artifact bytes. This
+        // includes STORAGE: the stage checkpoints before publishing, so a crash
+        // after commit can resume from STORAGE with the temp file already gone.
+        if (canUseStoredBytes(state.currentStage)) {
+            try {
+                UUID artifactId = workflowService.findArtifactIdByJobProvenance(state.jobId);
+                if (artifactId != null) {
+                    return loadStoredBytes(state, artifactId);
+                }
+            } catch (Exception fallbackFailure) {
+                LOG.warnf(fallbackFailure, "Failed to fall back to stored artifact bytes for job %s", state.jobId);
+            }
+        }
+        return Uni.createFrom().failure(tempLoadFailure(state, tempFailure));
+    }
+
+    private static boolean canUseStoredBytes(WorkflowStage current) {
+        return current != null
+                && current.ordinal() >= WorkflowStage.STORAGE.ordinal()
+                && current != WorkflowStage.COMPLETED;
+    }
+
+    private Uni<Void> loadStoredBytes(StageState state, UUID artifactId) {
+        try (InputStream stored = storage.load(artifactId)) {
+            byte[] bytes = stored.readAllBytes();
+            if (bytes.length == 0) {
+                throw new WorkflowException("Stored artifact bytes are empty for job " + state.jobId);
+            }
+            state.bytes = bytes;
+            state.artifactId = artifactId;
+            return Uni.createFrom().voidItem();
+        } catch (WorkflowException e) {
+            return Uni.createFrom().failure(e);
+        } catch (Exception fallbackFailure) {
+            LOG.warnf(fallbackFailure, "Failed to fall back to stored artifact bytes for job %s", state.jobId);
+            return Uni.createFrom().failure(new WorkflowException(
+                    "Failed to load stored artifact bytes for job " + state.jobId + ": " + safeMessage(fallbackFailure),
+                    fallbackFailure));
+        }
+    }
+
+    private static WorkflowException tempLoadFailure(StageState state, Exception tempFailure) {
+        return new WorkflowException(
+                "Failed to load uploaded PDF for tempInputRef " + state.tempRef + ": " + safeMessage(tempFailure),
+                tempFailure);
     }
 
     private Uni<Void> runFromStage(StageState state, WorkflowStage stage) {
@@ -256,20 +273,7 @@ public class ImportWorkflow implements Workflow {
     private Uni<Void> executeValidation(StageState state) {
         return Uni.createFrom().deferred(() -> {
             try {
-                if (state.bytes == null || state.bytes.length == 0) {
-                    throw new WorkflowException("No uploaded bytes available for validation");
-                }
-                PdfValidationResult result = validator.validate(new ByteArrayInputStream(state.bytes));
-                if (result == null) {
-                    throw new WorkflowException("PDF validation returned no result");
-                }
-                if (!result.isValid()) {
-                    String detail = result.getMessage() != null ? result.getMessage() : "Invalid PDF";
-                    if (result.getCode() != null && !result.getCode().isBlank()) {
-                        detail = detail + " (" + result.getCode() + ")";
-                    }
-                    throw new WorkflowException("PDF validation failed: " + detail);
-                }
+                validateState(state);
                 return Uni.createFrom().voidItem();
             } catch (WorkflowException e) {
                 return Uni.createFrom().failure(e);
@@ -277,6 +281,27 @@ public class ImportWorkflow implements Workflow {
                 return Uni.createFrom().failure(new WorkflowException("PDF validation failed: " + safeMessage(e), e));
             }
         });
+    }
+
+    private void validateState(StageState state) {
+        if (state.bytes == null || state.bytes.length == 0) {
+            throw new WorkflowException("No uploaded bytes available for validation");
+        }
+        PdfValidationResult result = validator.validate(new ByteArrayInputStream(state.bytes));
+        if (result == null) {
+            throw new WorkflowException("PDF validation returned no result");
+        }
+        if (!result.isValid()) {
+            throw new WorkflowException("PDF validation failed: " + invalidPdfDetail(result));
+        }
+    }
+
+    private static String invalidPdfDetail(PdfValidationResult result) {
+        String detail = result.getMessage() != null ? result.getMessage() : "Invalid PDF";
+        if (result.getCode() != null && !result.getCode().isBlank()) {
+            detail = detail + " (" + result.getCode() + ")";
+        }
+        return detail;
     }
 
     private Uni<Void> executeStorage(StageState state) {
@@ -380,13 +405,13 @@ public class ImportWorkflow implements Workflow {
         try {
             failureRecorder.recordFailure(jobId, message);
             recorded = true;
-        } catch (Throwable recorderFailure) {
+        } catch (Exception recorderFailure) {
             LOG.errorf(recorderFailure, "Failed to record workflow failure for job %s", jobId);
         }
         if (!recorded) {
             try {
                 workflowService.markFailed(jobId, message);
-            } catch (Throwable fallbackFailure) {
+            } catch (Exception fallbackFailure) {
                 LOG.errorf(fallbackFailure, "Fallback workflow failure persistence failed for job %s", jobId);
             }
         }
@@ -394,7 +419,7 @@ public class ImportWorkflow implements Workflow {
         publishEvent(jobId, eventStage, WorkflowStatus.FAILED, message);
         try {
             metrics.failed();
-        } catch (Throwable ignored) {
+        } catch (Exception _) {
             // Metrics must never mask the workflow failure.
         }
         cleanupTemp(tempRef);
@@ -416,8 +441,8 @@ public class ImportWorkflow implements Workflow {
         }
         try {
             tempInput.cleanup(tempRef);
-        } catch (Throwable t) {
-            LOG.debugf(t, "Best-effort temp input cleanup failed for ref %s", tempRef);
+        } catch (Exception e) {
+            LOG.debugf(e, "Best-effort temp input cleanup failed for ref %s", tempRef);
         }
     }
 
@@ -440,7 +465,7 @@ public class ImportWorkflow implements Workflow {
         }
         try {
             return WorkflowStage.valueOf(currentStage.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return null;
         }
     }
@@ -458,7 +483,7 @@ public class ImportWorkflow implements Workflow {
 
     private static String safeMessage(Throwable failure) {
         if (failure == null) {
-            return "Unknown workflow failure";
+            return UNKNOWN_WORKFLOW_FAILURE;
         }
         String message = failure.getMessage();
         if (message == null || message.isBlank()) {
@@ -467,12 +492,12 @@ public class ImportWorkflow implements Workflow {
                 message = cause.getMessage();
             }
         }
-        return message == null || message.isBlank() ? "Unknown workflow failure" : message;
+        return message == null || message.isBlank() ? UNKNOWN_WORKFLOW_FAILURE : message;
     }
 
     private static String truncate(String message) {
         if (message == null) {
-            return "Unknown workflow failure";
+            return UNKNOWN_WORKFLOW_FAILURE;
         }
         return message.length() <= MAX_MESSAGE_LENGTH
                 ? message

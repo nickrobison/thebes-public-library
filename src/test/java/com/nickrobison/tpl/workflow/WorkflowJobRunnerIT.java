@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -85,35 +86,32 @@ public class WorkflowJobRunnerIT {
         return job;
     }
 
-    private static WorkflowJob waitFor(UUID id, WorkflowStatus status, Duration timeout)
-            throws InterruptedException {
-        long deadline = System.currentTimeMillis() + timeout.toMillis();
-        WorkflowJob job;
-        do {
-            Thread.sleep(200);
-            try {
-                job = QuarkusTransaction.requiringNew().call(() -> WorkflowJob.findById(id));
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        } while ((job == null || job.status != status) && System.currentTimeMillis() < deadline);
-        return job;
+    private static WorkflowJob loadJob(UUID id) {
+        try {
+            return QuarkusTransaction.requiringNew().call(() -> WorkflowJob.findById(id));
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
-    private void waitForSearch(UUID documentId, String query) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + Duration.ofSeconds(20).toMillis();
-        while (System.currentTimeMillis() < deadline) {
-            try {
-                List<UUID> ids = libraryIndex.search(query).collect().asList().await().indefinitely();
-                if (ids.contains(documentId)) {
-                    return;
-                }
-            } catch (Exception ignored) {
-                // Elasticsearch may still be refreshing the index.
-            }
-            Thread.sleep(300);
-        }
-        fail("Document " + documentId + " was not searchable via query: " + query);
+    private static WorkflowJob waitFor(UUID id, WorkflowStatus status, Duration timeout) {
+        await().atMost(timeout)
+                .pollInterval(Duration.ofMillis(200))
+                .until(() -> {
+                    WorkflowJob job = loadJob(id);
+                    return job != null && job.status == status;
+                });
+        return loadJob(id);
+    }
+
+    private void waitForSearch(UUID documentId, String query) {
+        await().atMost(Duration.ofSeconds(20))
+                .pollInterval(Duration.ofMillis(300))
+                .ignoreExceptions()
+                .until(() -> {
+                    List<UUID> ids = libraryIndex.search(query).collect().asList().await().indefinitely();
+                    return ids.contains(documentId);
+                });
     }
 
     @Test

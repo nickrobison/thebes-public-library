@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
@@ -40,7 +39,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @QuarkusComponentTest
-public class ImportWorkflowComponentTest {
+class ImportWorkflowComponentTest {
 
     private static final ObjectMapper TEST_MAPPER = new ObjectMapper().findAndRegisterModules();
 
@@ -123,8 +122,17 @@ public class ImportWorkflowComponentTest {
         return captor.getAllValues();
     }
 
+    private static RuntimeException awaitFailure(Uni<String> result) {
+        try {
+            result.await().indefinitely();
+        } catch (RuntimeException e) {
+            return e;
+        }
+        throw new AssertionError("Expected workflow to fail");
+    }
+
     @Test
-    public void happyPathRunsAllStagesPublishesEventsAndCleansUp() throws Exception {
+    void happyPathRunsAllStagesPublishesEventsAndCleansUp() throws Exception {
         UUID documentId = UUID.randomUUID();
         UUID artifactId = UUID.randomUUID();
         WorkflowJob job = job(null);
@@ -159,14 +167,13 @@ public class ImportWorkflowComponentTest {
     }
 
     @Test
-    public void validationFailureRetriesRecordsFailureAndCleansUp() throws Exception {
+    void validationFailureRetriesRecordsFailureAndCleansUp() throws Exception {
         WorkflowJob job = job(null);
         when(tempInput.load(TEMP_REF)).thenReturn(new ByteArrayInputStream(PDF_BYTES));
         when(validator.validate(any(InputStream.class)))
                 .thenReturn(new PdfValidationResult(false, "INVALID_HEADER", "Not a valid PDF file", null));
 
-        RuntimeException failure = assertThrows(RuntimeException.class,
-                () -> workflow.process(job.id).await().indefinitely());
+        RuntimeException failure = awaitFailure(workflow.process(job.id));
 
         assertTrue(failure.getMessage().contains("PDF validation failed"), failure.getMessage());
         verify(validator, times(3)).validate(any(InputStream.class));
@@ -184,12 +191,11 @@ public class ImportWorkflowComponentTest {
     }
 
     @Test
-    public void malformedPayloadFailsWithoutTouchingTempOrStages() throws Exception {
+    void malformedPayloadFailsWithoutTouchingTempOrStages() throws Exception {
         WorkflowJob job = job(null);
         job.payload = "not-json";
 
-        RuntimeException failure = assertThrows(RuntimeException.class,
-                () -> workflow.process(job.id).await().indefinitely());
+        RuntimeException failure = awaitFailure(workflow.process(job.id));
 
         assertTrue(failure.getMessage().contains("Malformed workflow payload"), failure.getMessage());
         verify(failureRecorder).recordFailure(eq(job.id), contains("Malformed workflow payload"));
@@ -199,7 +205,7 @@ public class ImportWorkflowComponentTest {
     }
 
     @Test
-    public void resumeFromStorageFallsBackToStoredBytes() throws Exception {
+    void resumeFromStorageFallsBackToStoredBytes() throws Exception {
         UUID documentId = UUID.randomUUID();
         UUID artifactId = UUID.randomUUID();
         WorkflowJob job = job(WorkflowStage.STORAGE);

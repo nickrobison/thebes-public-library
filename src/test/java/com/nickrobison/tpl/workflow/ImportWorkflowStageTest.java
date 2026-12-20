@@ -4,10 +4,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class ImportWorkflowStageTest {
+class ImportWorkflowStageTest {
 
     @Test
-    public void stageOrderCoversFullPipeline() {
+    void stageOrderCoversFullPipeline() {
         WorkflowStage stage = WorkflowStage.VALIDATION;
         WorkflowStage[] expected = {
                 WorkflowStage.VALIDATION,
@@ -25,7 +25,7 @@ public class ImportWorkflowStageTest {
     }
 
     @Test
-    public void startStageHandlesRestartAndIndexingResume() {
+    void startStageHandlesRestartAndIndexingResume() {
         assertEquals(WorkflowStage.VALIDATION, ImportWorkflow.resolveStartStage(null));
         assertEquals(WorkflowStage.VALIDATION, ImportWorkflow.resolveStartStage(""));
         assertEquals(WorkflowStage.VALIDATION, ImportWorkflow.resolveStartStage("RESTART"));
@@ -38,7 +38,7 @@ public class ImportWorkflowStageTest {
     }
 
     @Test
-    public void eventTerminalFlagMatchesTerminalStatuses() {
+    void eventTerminalFlagMatchesTerminalStatuses() {
         assertTrue(new WorkflowStageEvent(null, WorkflowStage.COMPLETED,
                 WorkflowStatus.COMPLETED, null, null).terminal());
         assertTrue(new WorkflowStageEvent(null, WorkflowStage.VALIDATION,

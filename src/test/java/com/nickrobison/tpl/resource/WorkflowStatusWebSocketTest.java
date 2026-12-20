@@ -26,7 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @QuarkusComponentTest
-public class WorkflowStatusWebSocketTest {
+class WorkflowStatusWebSocketTest {
 
     @Inject
     WorkflowStatusWebSocket endpoint;
@@ -38,7 +38,7 @@ public class WorkflowStatusWebSocketTest {
     WorkflowService workflowService;
 
     @Test
-    public void buffersEventsEmittedWhileSnapshotLoads() throws Exception {
+    void buffersEventsEmittedWhileSnapshotLoads() throws Exception {
         UUID jobId = UUID.randomUUID();
         BroadcastProcessor<WorkflowStageEvent> stageEvents = BroadcastProcessor.create();
         when(workflow.getStage(jobId)).thenReturn(stageEvents);
@@ -83,7 +83,7 @@ public class WorkflowStatusWebSocketTest {
     }
 
     @Test
-    public void unknownJobReturnsConcreteErrorPayload() {
+    void unknownJobReturnsConcreteErrorPayload() {
         UUID jobId = UUID.randomUUID();
         when(workflow.getStage(jobId)).thenReturn(BroadcastProcessor.create());
         when(workflowService.getStatus(any())).thenReturn(null);
@@ -98,7 +98,7 @@ public class WorkflowStatusWebSocketTest {
     }
 
     @Test
-    public void invalidJobIdReturnsConcreteErrorPayload() {
+    void invalidJobIdReturnsConcreteErrorPayload() {
         List<WorkflowStatusMessage> messages = endpoint.onOpen("not-a-uuid")
                 .collect().asList()
                 .await().indefinitely();

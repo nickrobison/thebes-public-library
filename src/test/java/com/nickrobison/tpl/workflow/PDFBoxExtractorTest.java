@@ -1,5 +1,6 @@
 package com.nickrobison.tpl.workflow;
 
+import io.smallrye.mutiny.Uni;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -14,7 +15,7 @@ import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class PDFBoxExtractorTest {
+class PDFBoxExtractorTest {
 
     private final PDFBoxExtractor extractor = new PDFBoxExtractor();
 
@@ -35,15 +36,24 @@ public class PDFBoxExtractorTest {
         }
     }
 
+    private static RuntimeException awaitFailure(Uni<?> result) {
+        try {
+            result.await().indefinitely();
+        } catch (RuntimeException e) {
+            return e;
+        }
+        throw new AssertionError("Expected extraction to fail");
+    }
+
     @Test
-    public void extractsTextFromInputStream() throws Exception {
+    void extractsTextFromInputStream() throws Exception {
         byte[] pdf = pdfWithText("Thebes extraction test");
         String text = extractor.extractText(new ByteArrayInputStream(pdf)).await().indefinitely();
         assertTrue(text.contains("Thebes extraction test"), "unexpected extracted text: " + text);
     }
 
     @Test
-    public void extractsTextFromFile() throws Exception {
+    void extractsTextFromFile() throws Exception {
         Path file = Files.createTempFile("thebes-extractor-test", ".pdf");
         try {
             Files.write(file, pdfWithText("File based extraction"));
@@ -55,10 +65,9 @@ public class PDFBoxExtractorTest {
     }
 
     @Test
-    public void invalidPdfFailsExtraction() {
-        RuntimeException failure = assertThrows(RuntimeException.class, () ->
-                extractor.extractText(new ByteArrayInputStream("not a pdf".getBytes()))
-                        .await().indefinitely());
+    void invalidPdfFailsExtraction() {
+        RuntimeException failure = awaitFailure(
+                extractor.extractText(new ByteArrayInputStream("not a pdf".getBytes())));
         assertTrue(failure.getMessage().contains("Failed to extract text"));
     }
 }
