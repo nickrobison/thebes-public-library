@@ -62,40 +62,6 @@ public class WorkflowStatusWebSocket {
         LOG.warnf(error, "Workflow status WebSocket error");
     }
 
-    private SnapshotOutcome loadSnapshot(UUID id) {
-        WorkflowJob job;
-        try {
-            job = workflowService.getStatus(id);
-        } catch (Exception e) {
-            LOG.warnf(e, "Failed to read workflow job %s for WebSocket", id);
-            return SnapshotOutcome.error("Failed to load import job: " + id);
-        }
-        if (job == null) {
-            return SnapshotOutcome.error("Import job not found: " + id);
-        }
-        WorkflowStatus status = job.status != null ? job.status : WorkflowStatus.PENDING;
-        return new SnapshotOutcome(snapshot(job, status), isTerminal(status), null);
-    }
-
-    private WorkflowStatusMessage snapshot(WorkflowJob job, WorkflowStatus status) {
-        WorkflowStage stage = ImportWorkflow.parseStageOrNull(job.currentStage);
-        if (stage == null) {
-            stage = status == WorkflowStatus.COMPLETED ? WorkflowStage.COMPLETED : WorkflowStage.VALIDATION;
-        }
-        String detail = switch (status) {
-            case PENDING -> "Queued";
-            case RUNNING -> "Running";
-            case COMPLETED -> "Workflow completed";
-            case FAILED -> job.failureReason != null && !job.failureReason.isBlank()
-                    ? job.failureReason : "Workflow failed";
-        };
-        return WorkflowStatusMessage.snapshot(job.id, stage, status, detail);
-    }
-
-    private static boolean isTerminal(WorkflowStatus status) {
-        return status == WorkflowStatus.COMPLETED || status == WorkflowStatus.FAILED;
-    }
-
     private record SnapshotOutcome(WorkflowStatusMessage snapshot, boolean terminal, String error) {
         static SnapshotOutcome error(String message) {
             return new SnapshotOutcome(null, true, message);
@@ -171,9 +137,43 @@ public class WorkflowStatusWebSocket {
         }
 
         private void loadSnapshotAsync() {
-            Uni.createFrom().item(() -> loadSnapshot(jobId))
+            Uni.createFrom().item(this::loadSnapshot)
                     .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
                     .subscribe().with(this::onSnapshot, this::onSnapshotFailure);
+        }
+
+        private SnapshotOutcome loadSnapshot() {
+            WorkflowJob job;
+            try {
+                job = workflowService.getStatus(jobId);
+            } catch (Exception e) {
+                LOG.warnf(e, "Failed to read workflow job %s for WebSocket", jobId);
+                return SnapshotOutcome.error("Failed to load import job: " + jobId);
+            }
+            if (job == null) {
+                return SnapshotOutcome.error("Import job not found: " + jobId);
+            }
+            WorkflowStatus status = job.status != null ? job.status : WorkflowStatus.PENDING;
+            return new SnapshotOutcome(snapshot(job, status), isTerminal(status), null);
+        }
+
+        private WorkflowStatusMessage snapshot(WorkflowJob job, WorkflowStatus status) {
+            WorkflowStage stage = ImportWorkflow.parseStageOrNull(job.currentStage);
+            if (stage == null) {
+                stage = status == WorkflowStatus.COMPLETED ? WorkflowStage.COMPLETED : WorkflowStage.VALIDATION;
+            }
+            String detail = switch (status) {
+                case PENDING -> "Queued";
+                case RUNNING -> "Running";
+                case COMPLETED -> "Workflow completed";
+                case FAILED -> job.failureReason != null && !job.failureReason.isBlank()
+                        ? job.failureReason : "Workflow failed";
+            };
+            return WorkflowStatusMessage.snapshot(job.id, stage, status, detail);
+        }
+
+        private static boolean isTerminal(WorkflowStatus status) {
+            return status == WorkflowStatus.COMPLETED || status == WorkflowStatus.FAILED;
         }
 
         private void onSnapshot(SnapshotOutcome outcome) {

@@ -195,7 +195,7 @@ public class WorkflowJobRunnerIT {
     }
 
     @Test
-    public void missingRequiredPayloadFieldFailsWithClearReason() throws Exception {
+    public void missingRequiredPayloadFieldFailsWithClearReason() {
         WorkflowJob job = newJob("{\"originalFilename\":\"missing-ref.pdf\"}");
 
         assertTrue(runner.claim(job.id));
@@ -210,7 +210,7 @@ public class WorkflowJobRunnerIT {
     }
 
     @Test
-    public void malformedJsonPayloadFailsWithClearReason() throws Exception {
+    public void malformedJsonPayloadFailsWithClearReason() {
         WorkflowJob job = newJob("not-json");
 
         assertTrue(runner.claim(job.id));
