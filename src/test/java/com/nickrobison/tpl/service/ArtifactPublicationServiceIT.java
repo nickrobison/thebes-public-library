@@ -1,5 +1,7 @@
 package com.nickrobison.tpl.service;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.nickrobison.tpl.checksum.Blake3Checksum;
 import com.nickrobison.tpl.model.Artifact;
 import com.nickrobison.tpl.model.ArtifactState;
@@ -12,10 +14,9 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 public class ArtifactPublicationServiceIT {
@@ -57,12 +58,13 @@ public class ArtifactPublicationServiceIT {
         Blake3Checksum checksum = new Blake3Checksum();
         ArtifactPublicationService service = new ArtifactPublicationService(storage, checksum);
 
-        byte[] bytes = "%PDF-1.4 valid artifact bytes %%EOF".getBytes();
+        byte[] bytes = "%PDF-1.4 valid artifact bytes %%EOF".getBytes(StandardCharsets.UTF_8);
         String hash = checksum.calculate(new ByteArrayInputStream(bytes));
 
         Artifact artifact = newPendingArtifact("valid.pdf");
         artifact.contentChecksum = hash;
-        artifact.physicalMetadataJson = "{\"size\":" + bytes.length + ",\"mimeType\":\"application/pdf\",\"blake3\":\"" + hash + "\",\"pdfVersion\":\"1.4\",\"pageCount\":1,\"encrypted\":false}";
+        artifact.physicalMetadataJson = "{\"size\":" + bytes.length + ",\"mimeType\":\"application/pdf\",\"blake3\":\""
+                + hash + "\",\"pdfVersion\":\"1.4\",\"pageCount\":1,\"encrypted\":false}";
         artifact.importProvenanceJson = "{\"mechanism\":\"WEB_UPLOAD\",\"importOperationId\":\"test\"}";
         artifact.persist();
 
@@ -77,13 +79,13 @@ public class ArtifactPublicationServiceIT {
         Storage storage = new FilesystemStorage();
         ArtifactPublicationService service = new ArtifactPublicationService(storage, new Blake3Checksum());
 
-        byte[] bytes = "%PDF-1.4 stored bytes %%EOF".getBytes();
+        byte[] bytes = "%PDF-1.4 stored bytes %%EOF".getBytes(StandardCharsets.UTF_8);
         Artifact artifact = newPendingArtifact("mismatch.pdf");
         artifact.contentChecksum = "deadbeef";
         artifact.persist();
 
-        Exception thrown = assertThrows(Exception.class, () ->
-                service.publish(artifact, new ByteArrayInputStream(bytes), "deadbeef"));
+        Exception thrown = assertThrows(
+                Exception.class, () -> service.publish(artifact, new ByteArrayInputStream(bytes), "deadbeef"));
         assertTrue(thrown.getMessage().contains("mismatch"));
         assertEquals(ArtifactState.FAILED, artifact.status);
         assertNotEquals(ArtifactState.AVAILABLE, artifact.status);
@@ -92,15 +94,15 @@ public class ArtifactPublicationServiceIT {
     @Test
     @Transactional
     public void testStorageFailureLeavesNoAvailablePartial() {
-        ArtifactPublicationService service =
-                new ArtifactPublicationService(new FailingStorage(), new Blake3Checksum());
+        ArtifactPublicationService service = new ArtifactPublicationService(new FailingStorage(), new Blake3Checksum());
 
         Artifact artifact = newPendingArtifact("unreachable.pdf");
         artifact.contentChecksum = "abc123";
         artifact.persist();
 
-        assertThrows(Exception.class, () ->
-                service.publish(artifact, new ByteArrayInputStream(new byte[]{1, 2, 3}), "abc123"));
+        assertThrows(
+                Exception.class,
+                () -> service.publish(artifact, new ByteArrayInputStream(new byte[] {1, 2, 3}), "abc123"));
         assertNotEquals(ArtifactState.AVAILABLE, artifact.status);
     }
 }

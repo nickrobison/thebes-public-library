@@ -1,5 +1,18 @@
 package com.nickrobison.tpl.workflow;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.checksum.Blake3Checksum;
 import com.nickrobison.tpl.metrics.ImportMetrics;
@@ -22,21 +35,9 @@ import org.mockito.ArgumentCaptor;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 @QuarkusComponentTest
 class ImportWorkflowComponentTest {
@@ -90,7 +91,7 @@ class ImportWorkflowComponentTest {
 
     private static final String TEMP_REF = "temp-ref";
     private static final String FILENAME = "book.pdf";
-    private static final byte[] PDF_BYTES = "%PDF-1.4 test %%EOF".getBytes();
+    private static final byte[] PDF_BYTES = "%PDF-1.4 test %%EOF".getBytes(StandardCharsets.UTF_8);
 
     private WorkflowJob job(WorkflowStage stage) throws Exception {
         WorkflowJob job = new WorkflowJob();
@@ -109,10 +110,15 @@ class ImportWorkflowComponentTest {
                 .thenReturn(new PdfValidationResult(true, "VALID", "PDF structurally valid", null));
         when(checksum.calculate(any(InputStream.class))).thenReturn("blake3");
         when(artifactImportService.registerAndPublish(
-                eq(jobId), eq(WorkflowType.IMPORT_SINGLE), isNull(), eq(FILENAME),
-                any(byte[].class), eq("blake3")))
+                        eq(jobId),
+                        eq(WorkflowType.IMPORT_SINGLE),
+                        isNull(),
+                        eq(FILENAME),
+                        any(byte[].class),
+                        eq("blake3")))
                 .thenReturn(new ArtifactImportService.Registration(documentId, artifactId));
-        when(extractor.extractText(any(InputStream.class))).thenReturn(Uni.createFrom().item("extracted text"));
+        when(extractor.extractText(any(InputStream.class)))
+                .thenReturn(Uni.createFrom().item("extracted text"));
         when(index.persist(any(FTSEntry.class))).thenReturn(Uni.createFrom().voidItem());
     }
 
@@ -143,9 +149,14 @@ class ImportWorkflowComponentTest {
         assertEquals("extracted text", result);
         verify(validator).validate(any(InputStream.class));
         verify(checksum).calculate(any(InputStream.class));
-        verify(artifactImportService).registerAndPublish(
-                eq(job.id), eq(WorkflowType.IMPORT_SINGLE), isNull(), eq(FILENAME),
-                any(byte[].class), eq("blake3"));
+        verify(artifactImportService)
+                .registerAndPublish(
+                        eq(job.id),
+                        eq(WorkflowType.IMPORT_SINGLE),
+                        isNull(),
+                        eq(FILENAME),
+                        any(byte[].class),
+                        eq("blake3"));
         ArgumentCaptor<FTSEntry> entryCaptor = ArgumentCaptor.forClass(FTSEntry.class);
         verify(index).persist(entryCaptor.capture());
         assertEquals(documentId, entryCaptor.getValue().id());
@@ -157,12 +168,22 @@ class ImportWorkflowComponentTest {
 
         List<WorkflowStageEvent> events = publishedEvents();
         assertEquals(
-                List.of(WorkflowStage.VALIDATION, WorkflowStage.STORAGE, WorkflowStage.VERIFICATION,
-                        WorkflowStage.TEXT_EXTRACTION, WorkflowStage.INDEXING, WorkflowStage.COMPLETED),
+                List.of(
+                        WorkflowStage.VALIDATION,
+                        WorkflowStage.STORAGE,
+                        WorkflowStage.VERIFICATION,
+                        WorkflowStage.TEXT_EXTRACTION,
+                        WorkflowStage.INDEXING,
+                        WorkflowStage.COMPLETED),
                 events.stream().map(WorkflowStageEvent::stage).toList());
         assertEquals(
-                List.of(WorkflowStatus.RUNNING, WorkflowStatus.RUNNING, WorkflowStatus.RUNNING,
-                        WorkflowStatus.RUNNING, WorkflowStatus.RUNNING, WorkflowStatus.COMPLETED),
+                List.of(
+                        WorkflowStatus.RUNNING,
+                        WorkflowStatus.RUNNING,
+                        WorkflowStatus.RUNNING,
+                        WorkflowStatus.RUNNING,
+                        WorkflowStatus.RUNNING,
+                        WorkflowStatus.COMPLETED),
                 events.stream().map(WorkflowStageEvent::status).toList());
     }
 
@@ -216,19 +237,29 @@ class ImportWorkflowComponentTest {
                 .thenReturn(new PdfValidationResult(true, "VALID", "PDF structurally valid", null));
         when(checksum.calculate(any(InputStream.class))).thenReturn("blake3");
         when(artifactImportService.registerAndPublish(
-                eq(job.id), eq(WorkflowType.IMPORT_SINGLE), isNull(), eq(FILENAME),
-                any(byte[].class), eq("blake3")))
+                        eq(job.id),
+                        eq(WorkflowType.IMPORT_SINGLE),
+                        isNull(),
+                        eq(FILENAME),
+                        any(byte[].class),
+                        eq("blake3")))
                 .thenReturn(new ArtifactImportService.Registration(documentId, artifactId));
-        when(extractor.extractText(any(InputStream.class))).thenReturn(Uni.createFrom().item("resumed text"));
+        when(extractor.extractText(any(InputStream.class)))
+                .thenReturn(Uni.createFrom().item("resumed text"));
         when(index.persist(any(FTSEntry.class))).thenReturn(Uni.createFrom().voidItem());
 
         String result = workflow.process(job.id).await().indefinitely();
 
         assertEquals("resumed text", result);
         verify(storage).load(artifactId);
-        verify(artifactImportService).registerAndPublish(
-                eq(job.id), eq(WorkflowType.IMPORT_SINGLE), isNull(), eq(FILENAME),
-                any(byte[].class), eq("blake3"));
+        verify(artifactImportService)
+                .registerAndPublish(
+                        eq(job.id),
+                        eq(WorkflowType.IMPORT_SINGLE),
+                        isNull(),
+                        eq(FILENAME),
+                        any(byte[].class),
+                        eq("blake3"));
         verify(workflowService).markCompleted(job.id);
         verify(tempInput).cleanup(TEMP_REF);
     }

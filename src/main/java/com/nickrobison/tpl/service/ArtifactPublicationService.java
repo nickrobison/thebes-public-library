@@ -1,11 +1,11 @@
 package com.nickrobison.tpl.service;
 
+import com.nickrobison.tpl.checksum.Blake3Checksum;
 import com.nickrobison.tpl.model.Artifact;
 import com.nickrobison.tpl.model.ArtifactState;
 import com.nickrobison.tpl.storage.Storage;
-import com.nickrobison.tpl.checksum.Blake3Checksum;
-
 import jakarta.enterprise.context.ApplicationScoped;
+
 import java.io.InputStream;
 
 @ApplicationScoped

@@ -36,25 +36,23 @@ public class ArtifactImportService {
         this.objectMapper = objectMapper;
     }
 
-    public record Registration(UUID documentId, UUID artifactId) {
-    }
+    public record Registration(UUID documentId, UUID artifactId) {}
 
     @RegisterForReflection
-    public record ArtifactPhysicalMetadata(long size, String mimeType, String blake3) {
-    }
+    public record ArtifactPhysicalMetadata(long size, String mimeType, String blake3) {}
 
     @RegisterForReflection
-    public record ArtifactProvenance(String mechanism, UUID importOperationId) {
-    }
+    public record ArtifactProvenance(String mechanism, UUID importOperationId) {}
 
     @WithSpan("import.storage")
     @Transactional(Transactional.TxType.REQUIRES_NEW)
-    public Registration registerAndPublish(UUID jobId,
-                                           WorkflowType jobType,
-                                           UUID requestedDocumentId,
-                                           String originalFilename,
-                                           byte[] bytes,
-                                           String blake3Hash) {
+    public Registration registerAndPublish(
+            UUID jobId,
+            WorkflowType jobType,
+            UUID requestedDocumentId,
+            String originalFilename,
+            byte[] bytes,
+            String blake3Hash) {
         ArtifactPhysicalMetadata physicalMetadata =
                 new ArtifactPhysicalMetadata(bytes.length, "application/pdf", blake3Hash);
         String physicalMetadataJson = toJson(physicalMetadata);

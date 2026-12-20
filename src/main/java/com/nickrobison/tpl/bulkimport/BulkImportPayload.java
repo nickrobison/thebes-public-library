@@ -5,5 +5,4 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
 
 @RegisterForReflection
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record BulkImportPayload(String sourceDir, boolean recursive) {
-}
+public record BulkImportPayload(String sourceDir, boolean recursive) {}

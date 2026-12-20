@@ -1,5 +1,7 @@
 package com.nickrobison.tpl.workflow;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import io.smallrye.mutiny.Uni;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -10,10 +12,9 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PDFBoxExtractorTest {
 
@@ -21,7 +22,7 @@ class PDFBoxExtractorTest {
 
     private static byte[] pdfWithText(String text) throws Exception {
         try (PDDocument doc = new PDDocument();
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PDPage page = new PDPage();
             doc.addPage(page);
             try (PDPageContentStream content = new PDPageContentStream(doc, page)) {
@@ -48,7 +49,8 @@ class PDFBoxExtractorTest {
     @Test
     void extractsTextFromInputStream() throws Exception {
         byte[] pdf = pdfWithText("Thebes extraction test");
-        String text = extractor.extractText(new ByteArrayInputStream(pdf)).await().indefinitely();
+        String text =
+                extractor.extractText(new ByteArrayInputStream(pdf)).await().indefinitely();
         assertTrue(text.contains("Thebes extraction test"), "unexpected extracted text: " + text);
     }
 
@@ -67,7 +69,7 @@ class PDFBoxExtractorTest {
     @Test
     void invalidPdfFailsExtraction() {
         RuntimeException failure = awaitFailure(
-                extractor.extractText(new ByteArrayInputStream("not a pdf".getBytes())));
+                extractor.extractText(new ByteArrayInputStream("not a pdf".getBytes(StandardCharsets.UTF_8))));
         assertTrue(failure.getMessage().contains("Failed to extract text"));
     }
 }

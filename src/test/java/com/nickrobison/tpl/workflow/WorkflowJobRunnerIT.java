@@ -1,5 +1,8 @@
 package com.nickrobison.tpl.workflow;
 
+import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.nickrobison.tpl.model.Artifact;
 import com.nickrobison.tpl.model.ArtifactState;
 import com.nickrobison.tpl.model.Document;
@@ -18,13 +21,11 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-
-import static org.awaitility.Awaitility.await;
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Integration tests for the durable workflow job runner.
@@ -58,7 +59,7 @@ public class WorkflowJobRunnerIT {
 
     private static byte[] generatePdf(String text) throws Exception {
         try (PDDocument doc = new PDDocument();
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PDPage page = new PDPage();
             doc.addPage(page);
             if (text != null) {
@@ -95,12 +96,10 @@ public class WorkflowJobRunnerIT {
     }
 
     private static WorkflowJob waitFor(UUID id, WorkflowStatus status, Duration timeout) {
-        await().atMost(timeout)
-                .pollInterval(Duration.ofMillis(200))
-                .until(() -> {
-                    WorkflowJob job = loadJob(id);
-                    return job != null && job.status == status;
-                });
+        await().atMost(timeout).pollInterval(Duration.ofMillis(200)).until(() -> {
+            WorkflowJob job = loadJob(id);
+            return job != null && job.status == status;
+        });
         return loadJob(id);
     }
 
@@ -109,7 +108,12 @@ public class WorkflowJobRunnerIT {
                 .pollInterval(Duration.ofMillis(300))
                 .ignoreExceptions()
                 .until(() -> {
-                    List<UUID> ids = libraryIndex.search(query).collect().asList().await().indefinitely();
+                    List<UUID> ids = libraryIndex
+                            .search(query)
+                            .collect()
+                            .asList()
+                            .await()
+                            .indefinitely();
                     return ids.contains(documentId);
                 });
     }
@@ -174,7 +178,7 @@ public class WorkflowJobRunnerIT {
 
     @Test
     public void invalidPdfFailsWithTerminalStatusAndNoArtifact() throws Exception {
-        String ref = tempInput.store(new ByteArrayInputStream("not a pdf".getBytes()));
+        String ref = tempInput.store(new ByteArrayInputStream("not a pdf".getBytes(StandardCharsets.UTF_8)));
         WorkflowJob job = newJob("{\"tempInputRef\":\"" + ref + "\",\"originalFilename\":\"broken.pdf\"}");
 
         assertTrue(runner.claim(job.id));
@@ -185,8 +189,9 @@ public class WorkflowJobRunnerIT {
         assertEquals(WorkflowStatus.FAILED, failed.status);
         assertEquals(3, failed.retryCount);
         assertNotNull(failed.failureReason);
-        assertTrue(failed.failureReason.contains("PDF validation failed")
-                || failed.failureReason.contains("VALIDATION"), failed.failureReason);
+        assertTrue(
+                failed.failureReason.contains("PDF validation failed") || failed.failureReason.contains("VALIDATION"),
+                failed.failureReason);
 
         long artifacts = Artifact.count("importProvenanceJson LIKE ?1", "%\"" + job.id + "\"%");
         assertEquals(0, artifacts, "validation failure must not expose a partial artifact");
@@ -322,9 +327,13 @@ public class WorkflowJobRunnerIT {
         assertNotNull(done);
         assertEquals(WorkflowStatus.COMPLETED, done.status);
         assertEquals(WorkflowStage.COMPLETED.name(), done.currentStage);
-        assertEquals(1, Document.count("title = ?1", "storage-resume.pdf"),
+        assertEquals(
+                1,
+                Document.count("title = ?1", "storage-resume.pdf"),
                 "resume from STORAGE must not duplicate the document");
-        assertEquals(1, Artifact.count("importProvenanceJson LIKE ?1", "%\"" + jobId + "\"%"),
+        assertEquals(
+                1,
+                Artifact.count("importProvenanceJson LIKE ?1", "%\"" + jobId + "\"%"),
                 "resume from STORAGE must not duplicate the artifact");
 
         Artifact artifact = Artifact.findById(artifactId);

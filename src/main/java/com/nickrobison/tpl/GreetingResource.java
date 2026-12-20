@@ -9,6 +9,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -50,8 +51,12 @@ public class GreetingResource {
         result.put("status", "ok");
         Map<String, Object> imports = new HashMap<>();
         try {
-            imports.put("pending", WorkflowJob.count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.PENDING));
-            imports.put("failed", WorkflowJob.count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.FAILED));
+            imports.put(
+                    "pending",
+                    WorkflowJob.count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.PENDING));
+            imports.put(
+                    "failed",
+                    WorkflowJob.count("type = ?1 and status = ?2", WorkflowType.IMPORT_SINGLE, WorkflowStatus.FAILED));
         } catch (Exception e) {
             imports.put("pending", "unknown");
             imports.put("failed", "unknown");

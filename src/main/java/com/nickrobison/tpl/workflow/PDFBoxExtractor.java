@@ -18,28 +18,32 @@ public class PDFBoxExtractor implements PDFExtractor {
     @WithSpan("import.text_extraction")
     @Override
     public Uni<String> extractText(File file) {
-        return Uni.createFrom().item(() -> {
-            try (PDDocument document = Loader.loadPDF(file)) {
-                return stripText(document);
-            } catch (Exception e) {
-                throw new RuntimeException("Failed to extract text from file " + file, e);
-            }
-        }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+        return Uni.createFrom()
+                .item(() -> {
+                    try (PDDocument document = Loader.loadPDF(file)) {
+                        return stripText(document);
+                    } catch (Exception e) {
+                        throw new RuntimeException("Failed to extract text from file " + file, e);
+                    }
+                })
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
     }
 
     @WithSpan("import.text_extraction")
     @Override
     public Uni<String> extractText(InputStream inputStream) {
-        return Uni.createFrom().item(() -> {
-            try {
-                byte[] bytes = inputStream.readAllBytes();
-                try (PDDocument document = Loader.loadPDF(bytes)) {
-                    return stripText(document);
-                }
-            } catch (Exception e) {
-                throw new RuntimeException("Failed to extract text from PDF stream", e);
-            }
-        }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+        return Uni.createFrom()
+                .item(() -> {
+                    try {
+                        byte[] bytes = inputStream.readAllBytes();
+                        try (PDDocument document = Loader.loadPDF(bytes)) {
+                            return stripText(document);
+                        }
+                    } catch (Exception e) {
+                        throw new RuntimeException("Failed to extract text from PDF stream", e);
+                    }
+                })
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
     }
 
     private static String stripText(PDDocument document) throws IOException {

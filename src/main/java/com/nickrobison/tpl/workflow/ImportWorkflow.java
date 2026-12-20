@@ -21,6 +21,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -42,6 +43,8 @@ public class ImportWorkflow implements Workflow {
     private static final long RETRY_BACKOFF_MILLIS = 100;
     private static final int MAX_MESSAGE_LENGTH = 1000;
     private static final String UNKNOWN_WORKFLOW_FAILURE = "Unknown workflow failure";
+    private static final EnumSet<WorkflowStage> STAGES_RESUMABLE_FROM_STORED_BYTES = EnumSet.of(
+            WorkflowStage.STORAGE, WorkflowStage.VERIFICATION, WorkflowStage.TEXT_EXTRACTION, WorkflowStage.INDEXING);
 
     private final WorkflowService workflowService;
     private final ArtifactImportService artifactImportService;
@@ -56,18 +59,20 @@ public class ImportWorkflow implements Workflow {
     private final WorkflowEventBus eventBus;
     private final ObjectMapper objectMapper;
 
-    public ImportWorkflow(WorkflowService workflowService,
-                          ArtifactImportService artifactImportService,
-                          ImportMetrics metrics,
-                          TempInput tempInput,
-                          Storage storage,
-                          PdfValidator validator,
-                          Blake3Checksum checksum,
-                          WorkflowFailureRecorder failureRecorder,
-                          PDFExtractor extractor,
-                          LibraryIndex index,
-                          WorkflowEventBus eventBus,
-                          ObjectMapper objectMapper) {
+    @SuppressWarnings("java:S107") // Constructor injection keeps these collaborators immutable and explicit.
+    public ImportWorkflow(
+            WorkflowService workflowService,
+            ArtifactImportService artifactImportService,
+            ImportMetrics metrics,
+            TempInput tempInput,
+            Storage storage,
+            PdfValidator validator,
+            Blake3Checksum checksum,
+            WorkflowFailureRecorder failureRecorder,
+            PDFExtractor extractor,
+            LibraryIndex index,
+            WorkflowEventBus eventBus,
+            ObjectMapper objectMapper) {
         this.workflowService = workflowService;
         this.artifactImportService = artifactImportService;
         this.metrics = metrics;
@@ -94,12 +99,14 @@ public class ImportWorkflow implements Workflow {
         if (jobId == null) {
             return Uni.createFrom().nullItem();
         }
-        return Uni.createFrom().deferred(() -> {
-            WorkflowJob job = workflowService.getStatus(jobId);
-            return job == null
-                    ? Uni.createFrom().nullItem()
-                    : Uni.createFrom().item(job.status);
-        }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+        return Uni.createFrom()
+                .deferred(() -> {
+                    WorkflowJob job = workflowService.getStatus(jobId);
+                    return job == null
+                            ? Uni.createFrom().nullItem()
+                            : Uni.createFrom().item(job.status);
+                })
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
     }
 
     @Override
@@ -113,37 +120,45 @@ public class ImportWorkflow implements Workflow {
         if (jobId == null) {
             return Uni.createFrom().failure(new WorkflowException("Workflow job id must not be null"));
         }
-        return Uni.createFrom().deferred(() -> {
-            final WorkflowJob job;
-            try {
-                job = workflowService.getStatus(jobId);
-            } catch (Exception e) {
-                return Uni.createFrom().failure(
-                        new WorkflowException("Failed to load workflow job " + jobId + ": " + safeMessage(e), e));
-            }
-            if (job == null) {
-                return Uni.createFrom().failure(new WorkflowException("Workflow job not found: " + jobId));
-            }
-            if (job.status == WorkflowStatus.COMPLETED) {
-                return Uni.createFrom().item("");
-            }
+        return Uni.createFrom()
+                .deferred(() -> {
+                    final WorkflowJob job;
+                    try {
+                        job = workflowService.getStatus(jobId);
+                    } catch (Exception e) {
+                        return Uni.createFrom()
+                                .failure(new WorkflowException(
+                                        "Failed to load workflow job " + jobId + ": " + safeMessage(e), e));
+                    }
+                    if (job == null) {
+                        return Uni.createFrom().failure(new WorkflowException("Workflow job not found: " + jobId));
+                    }
+                    if (job.status == WorkflowStatus.COMPLETED) {
+                        return Uni.createFrom().item("");
+                    }
 
-            final StageState state;
-            try {
-                state = createState(job);
-            } catch (Exception e) {
-                recordTerminalFailure(jobId, parseStageOrNull(job.currentStage), null, e);
-                return Uni.createFrom().failure(
-                        e instanceof WorkflowException ? e : new WorkflowException("Invalid workflow payload: " + safeMessage(e), e));
-            }
+                    final StageState state;
+                    try {
+                        state = createState(job);
+                    } catch (Exception e) {
+                        recordTerminalFailure(jobId, parseStageOrNull(job.currentStage), null, e);
+                        return Uni.createFrom()
+                                .failure(
+                                        e instanceof WorkflowException
+                                                ? e
+                                                : new WorkflowException(
+                                                        "Invalid workflow payload: " + safeMessage(e), e));
+                    }
 
-            final WorkflowStage start = resolveStartStage(job.currentStage);
-            state.currentStage = start;
-            return loadSourceBytes(state)
-                    .chain(() -> runFromStage(state, start))
-                    .map(ignored -> state.extractedText == null ? "" : state.extractedText)
-                    .onFailure().invoke(failure -> recordTerminalFailure(state, failure));
-        }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+                    final WorkflowStage start = resolveStartStage(job.currentStage);
+                    state.currentStage = start;
+                    return loadSourceBytes(state)
+                            .chain(() -> runFromStage(state, start))
+                            .map(ignored -> state.extractedText == null ? "" : state.extractedText)
+                            .onFailure()
+                            .invoke(failure -> recordTerminalFailure(state, failure));
+                })
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
     }
 
     private StageState createState(WorkflowJob job) {
@@ -216,9 +231,7 @@ public class ImportWorkflow implements Workflow {
     }
 
     private static boolean canUseStoredBytes(WorkflowStage current) {
-        return current != null
-                && current.ordinal() >= WorkflowStage.STORAGE.ordinal()
-                && current != WorkflowStage.COMPLETED;
+        return current != null && STAGES_RESUMABLE_FROM_STORED_BYTES.contains(current);
     }
 
     private Uni<Void> loadStoredBytes(StageState state, UUID artifactId) {
@@ -234,9 +247,11 @@ public class ImportWorkflow implements Workflow {
             return Uni.createFrom().failure(e);
         } catch (Exception fallbackFailure) {
             LOG.warnf(fallbackFailure, "Failed to fall back to stored artifact bytes for job %s", state.jobId);
-            return Uni.createFrom().failure(new WorkflowException(
-                    "Failed to load stored artifact bytes for job " + state.jobId + ": " + safeMessage(fallbackFailure),
-                    fallbackFailure));
+            return Uni.createFrom()
+                    .failure(new WorkflowException(
+                            "Failed to load stored artifact bytes for job " + state.jobId + ": "
+                                    + safeMessage(fallbackFailure),
+                            fallbackFailure));
         }
     }
 
@@ -330,11 +345,13 @@ public class ImportWorkflow implements Workflow {
     private Uni<Void> executeTextExtraction(StageState state) {
         return Uni.createFrom().deferred(() -> {
             if (state.bytes == null || state.bytes.length == 0) {
-                return Uni.createFrom().failure(
-                        new WorkflowException("No uploaded bytes available for text extraction"));
+                return Uni.createFrom()
+                        .failure(new WorkflowException("No uploaded bytes available for text extraction"));
             }
-            return extractor.extractText(new ByteArrayInputStream(state.bytes))
-                    .onItem().transformToUni(text -> {
+            return extractor
+                    .extractText(new ByteArrayInputStream(state.bytes))
+                    .onItem()
+                    .transformToUni(text -> {
                         state.extractedText = text == null ? "" : text;
                         return Uni.createFrom().voidItem();
                     });
@@ -349,13 +366,11 @@ public class ImportWorkflow implements Workflow {
                 state.documentId = documentId;
             }
             if (documentId == null) {
-                return Uni.createFrom().failure(new WorkflowException(
-                        "Cannot index extracted text: no document found for job " + state.jobId));
+                return Uni.createFrom()
+                        .failure(new WorkflowException(
+                                "Cannot index extracted text: no document found for job " + state.jobId));
             }
-            FTSEntry entry = new FTSEntry(
-                    documentId,
-                    Map.of(),
-                    state.extractedText == null ? "" : state.extractedText);
+            FTSEntry entry = new FTSEntry(documentId, Map.of(), state.extractedText == null ? "" : state.extractedText);
             return index.persist(entry);
         });
     }
@@ -376,21 +391,22 @@ public class ImportWorkflow implements Workflow {
     }
 
     private Uni<Void> attemptStage(UUID jobId, WorkflowStage stage, Supplier<Uni<Void>> action, int attempt) {
-        return Uni.createFrom().deferred(() -> action.get())
-                .onFailure().recoverWithUni(failure -> {
-                    workflowService.incrementRetry(jobId);
-                    String message = safeMessage(failure);
-                    publishEvent(jobId, stage, WorkflowStatus.RUNNING,
-                            "Attempt " + attempt + " failed: " + truncate(message));
-                    if (attempt >= MAX_RETRIES) {
-                        return Uni.createFrom().failure(new WorkflowException(
-                                "Stage " + stage + " failed after " + MAX_RETRIES + " attempts: " + message,
-                                failure));
-                    }
-                    return Uni.createFrom().voidItem()
-                            .onItem().delayIt().by(Duration.ofMillis(RETRY_BACKOFF_MILLIS * attempt))
-                            .chain(() -> attemptStage(jobId, stage, action, attempt + 1));
-                });
+        return Uni.createFrom().deferred(() -> action.get()).onFailure().recoverWithUni(failure -> {
+            workflowService.incrementRetry(jobId);
+            String message = safeMessage(failure);
+            publishEvent(jobId, stage, WorkflowStatus.RUNNING, "Attempt " + attempt + " failed: " + truncate(message));
+            if (attempt >= MAX_RETRIES) {
+                return Uni.createFrom()
+                        .failure(new WorkflowException(
+                                "Stage " + stage + " failed after " + MAX_RETRIES + " attempts: " + message, failure));
+            }
+            return Uni.createFrom()
+                    .voidItem()
+                    .onItem()
+                    .delayIt()
+                    .by(Duration.ofMillis(RETRY_BACKOFF_MILLIS * attempt))
+                    .chain(() -> attemptStage(jobId, stage, action, attempt + 1));
+        });
     }
 
     private void recordTerminalFailure(StageState state, Throwable failure) {
@@ -428,11 +444,7 @@ public class ImportWorkflow implements Workflow {
 
     private void publishEvent(UUID jobId, WorkflowStage stage, WorkflowStatus status, String detail) {
         eventBus.publish(new WorkflowStageEvent(
-                jobId,
-                stage != null ? stage : WorkflowStage.VALIDATION,
-                status,
-                truncate(detail),
-                Instant.now()));
+                jobId, stage != null ? stage : WorkflowStage.VALIDATION, status, truncate(detail), Instant.now()));
     }
 
     private void cleanupTemp(String tempRef) {
@@ -488,7 +500,9 @@ public class ImportWorkflow implements Workflow {
         String message = failure.getMessage();
         if (message == null || message.isBlank()) {
             Throwable cause = failure.getCause();
-            if (cause != null && cause.getMessage() != null && !cause.getMessage().isBlank()) {
+            if (cause != null
+                    && cause.getMessage() != null
+                    && !cause.getMessage().isBlank()) {
                 message = cause.getMessage();
             }
         }
@@ -499,9 +513,7 @@ public class ImportWorkflow implements Workflow {
         if (message == null) {
             return UNKNOWN_WORKFLOW_FAILURE;
         }
-        return message.length() <= MAX_MESSAGE_LENGTH
-                ? message
-                : message.substring(0, MAX_MESSAGE_LENGTH);
+        return message.length() <= MAX_MESSAGE_LENGTH ? message : message.substring(0, MAX_MESSAGE_LENGTH);
     }
 
     private static final class StageState {
@@ -516,8 +528,8 @@ public class ImportWorkflow implements Workflow {
         UUID artifactId;
         WorkflowStage currentStage;
 
-        StageState(UUID jobId, WorkflowType jobType, String tempRef,
-                   String originalFilename, UUID requestedDocumentId) {
+        StageState(
+                UUID jobId, WorkflowType jobType, String tempRef, String originalFilename, UUID requestedDocumentId) {
             this.jobId = jobId;
             this.jobType = jobType;
             this.tempRef = tempRef;

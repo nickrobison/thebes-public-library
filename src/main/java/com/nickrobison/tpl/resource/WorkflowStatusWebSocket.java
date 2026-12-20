@@ -137,9 +137,11 @@ public class WorkflowStatusWebSocket {
         }
 
         private void loadSnapshotAsync() {
-            Uni.createFrom().item(this::loadSnapshot)
+            Uni.createFrom()
+                    .item(this::loadSnapshot)
                     .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
-                    .subscribe().with(this::onSnapshot, this::onSnapshotFailure);
+                    .subscribe()
+                    .with(this::onSnapshot, this::onSnapshotFailure);
         }
 
         private SnapshotOutcome loadSnapshot() {
@@ -166,8 +168,8 @@ public class WorkflowStatusWebSocket {
                 case PENDING -> "Queued";
                 case RUNNING -> "Running";
                 case COMPLETED -> "Workflow completed";
-                case FAILED -> job.failureReason != null && !job.failureReason.isBlank()
-                        ? job.failureReason : "Workflow failed";
+                case FAILED ->
+                    job.failureReason != null && !job.failureReason.isBlank() ? job.failureReason : "Workflow failed";
             };
             return WorkflowStatusMessage.snapshot(job.id, stage, status, detail);
         }

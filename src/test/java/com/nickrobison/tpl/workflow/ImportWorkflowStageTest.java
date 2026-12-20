@@ -1,8 +1,8 @@
 package com.nickrobison.tpl.workflow;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
 
 class ImportWorkflowStageTest {
 
@@ -10,12 +10,12 @@ class ImportWorkflowStageTest {
     void stageOrderCoversFullPipeline() {
         WorkflowStage stage = WorkflowStage.VALIDATION;
         WorkflowStage[] expected = {
-                WorkflowStage.VALIDATION,
-                WorkflowStage.STORAGE,
-                WorkflowStage.VERIFICATION,
-                WorkflowStage.TEXT_EXTRACTION,
-                WorkflowStage.INDEXING,
-                WorkflowStage.COMPLETED
+            WorkflowStage.VALIDATION,
+            WorkflowStage.STORAGE,
+            WorkflowStage.VERIFICATION,
+            WorkflowStage.TEXT_EXTRACTION,
+            WorkflowStage.INDEXING,
+            WorkflowStage.COMPLETED
         };
         for (WorkflowStage expectedStage : expected) {
             assertEquals(expectedStage, stage);
@@ -39,13 +39,13 @@ class ImportWorkflowStageTest {
 
     @Test
     void eventTerminalFlagMatchesTerminalStatuses() {
-        assertTrue(new WorkflowStageEvent(null, WorkflowStage.COMPLETED,
-                WorkflowStatus.COMPLETED, null, null).terminal());
-        assertTrue(new WorkflowStageEvent(null, WorkflowStage.VALIDATION,
-                WorkflowStatus.FAILED, null, null).terminal());
-        assertFalse(new WorkflowStageEvent(null, WorkflowStage.VALIDATION,
-                WorkflowStatus.PENDING, null, null).terminal());
-        assertFalse(new WorkflowStageEvent(null, WorkflowStage.VALIDATION,
-                WorkflowStatus.RUNNING, null, null).terminal());
+        assertTrue(
+                new WorkflowStageEvent(null, WorkflowStage.COMPLETED, WorkflowStatus.COMPLETED, null, null).terminal());
+        assertTrue(
+                new WorkflowStageEvent(null, WorkflowStage.VALIDATION, WorkflowStatus.FAILED, null, null).terminal());
+        assertFalse(
+                new WorkflowStageEvent(null, WorkflowStage.VALIDATION, WorkflowStatus.PENDING, null, null).terminal());
+        assertFalse(
+                new WorkflowStageEvent(null, WorkflowStage.VALIDATION, WorkflowStatus.RUNNING, null, null).terminal());
     }
 }

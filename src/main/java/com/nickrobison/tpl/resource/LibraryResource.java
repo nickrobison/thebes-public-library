@@ -2,22 +2,21 @@ package com.nickrobison.tpl.resource;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nickrobison.tpl.model.Artifact;
-import com.nickrobison.tpl.model.Document;
 import com.nickrobison.tpl.model.ArtifactState;
+import com.nickrobison.tpl.model.Document;
 import com.nickrobison.tpl.storage.Storage;
 import com.nickrobison.tpl.temp.TempInput;
 import com.nickrobison.tpl.workflow.WorkflowJob;
 import com.nickrobison.tpl.workflow.WorkflowPayload;
-import com.nickrobison.tpl.workflow.WorkflowType;
 import com.nickrobison.tpl.workflow.WorkflowStatus;
-import org.jboss.resteasy.reactive.multipart.FileUpload;
-import org.jboss.resteasy.reactive.RestForm;
-import jakarta.inject.Inject;
+import com.nickrobison.tpl.workflow.WorkflowType;
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
-import jakarta.transaction.Transactional;
+import org.jboss.resteasy.reactive.RestForm;
+import org.jboss.resteasy.reactive.multipart.FileUpload;
 
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -31,6 +30,9 @@ public class LibraryResource {
 
     private final Storage storage;
     private final TempInput tempInput;
+    private static final String ERROR = "error";
+    private static final String DOCUMENT_NOT_FOUND = "Document not found";
+
     private final ObjectMapper objectMapper;
 
     public LibraryResource(Storage storage, TempInput tempInput, ObjectMapper objectMapper) {
@@ -73,8 +75,7 @@ public class LibraryResource {
             @QueryParam("sortField") @DefaultValue("createdAt") String sortField,
             @QueryParam("sortDir") @DefaultValue("asc") String sortDir,
             @QueryParam("cursor") String cursor) {
-        Set<String> allowed = Set.of("title", "authors", "publicationYear", "pubYear",
-                "processingStatus", "createdAt");
+        Set<String> allowed = Set.of("title", "authors", "publicationYear", "pubYear", "processingStatus", "createdAt");
         String field = allowed.contains(sortField) ? sortField : "createdAt";
         boolean desc = sortDir.equalsIgnoreCase("desc");
         List<Document> allDocs = Document.listAll();
@@ -107,8 +108,7 @@ public class LibraryResource {
         }
         int limitClamped = Math.max(0, limit);
         int toIndex = Math.min(fromIndex + limitClamped, allDocs.size());
-        List<Document> docs = fromIndex < allDocs.size()
-                ? allDocs.subList(fromIndex, toIndex) : List.of();
+        List<Document> docs = fromIndex < allDocs.size() ? allDocs.subList(fromIndex, toIndex) : List.of();
         List<Map<String, Object>> result = new ArrayList<>();
         for (Document d : docs) {
             Map<String, Object> item = new HashMap<>();
@@ -121,8 +121,11 @@ public class LibraryResource {
         }
         Map<String, Object> resp = new HashMap<>();
         resp.put("items", result);
-        resp.put("nextCursor", (toIndex < allDocs.size() && !docs.isEmpty())
-                ? docs.get(docs.size() - 1).id.toString() : null);
+        resp.put(
+                "nextCursor",
+                (toIndex < allDocs.size() && !docs.isEmpty())
+                        ? docs.get(docs.size() - 1).id.toString()
+                        : null);
         return Response.ok(resp).build();
     }
 
@@ -130,7 +133,10 @@ public class LibraryResource {
     @Path("/documents/{id}")
     public Response getDocument(@PathParam("id") UUID docId) {
         Document d = Document.findById(docId);
-        if (d == null) return Response.status(Response.Status.NOT_FOUND).entity(Map.of("error", "Document not found")).build();
+        if (d == null)
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity(Map.of(ERROR, DOCUMENT_NOT_FOUND))
+                    .build();
         Map<String, Object> resp = new HashMap<>();
         resp.put("id", d.id.toString());
         resp.put("title", d.title);
@@ -145,7 +151,8 @@ public class LibraryResource {
         resp.put("createdAt", d.createdAt);
         resp.put("updatedAt", d.updatedAt);
 
-        Artifact preferred = Artifact.find("documentId = ?1 AND isPreferred = true", docId).firstResult();
+        Artifact preferred =
+                Artifact.find("documentId = ?1 AND isPreferred = true", docId).firstResult();
         resp.put("preferredArtifactId", preferred != null ? preferred.id.toString() : null);
         resp.put("artifacts", toArtifactDtos(Artifact.list("documentId = ?1", docId)));
         return Response.ok(resp).build();
@@ -156,30 +163,31 @@ public class LibraryResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     @Transactional
-    public Response updateDocument(@PathParam("id") UUID docId,
-                                  @HeaderParam("If-Match") String ifMatch,
-                                  Map<String, Object> payload) {
+    public Response updateDocument(
+            @PathParam("id") UUID docId, @HeaderParam("If-Match") String ifMatch, Map<String, Object> payload) {
         Document existing = Document.findById(docId);
-        if (existing == null) return Response.status(Response.Status.NOT_FOUND).entity(Map.of("error", "Document not found")).build();
+        if (existing == null)
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity(Map.of(ERROR, DOCUMENT_NOT_FOUND))
+                    .build();
         int expectedVersion = 1;
         if (ifMatch != null && !ifMatch.isEmpty()) {
             try {
                 expectedVersion = Integer.parseInt(ifMatch);
             } catch (NumberFormatException e) {
-                return Response.status(Response.Status.BAD_REQUEST).entity(Map.of("error", "Invalid If-Match version")).build();
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity(Map.of(ERROR, "Invalid If-Match version"))
+                        .build();
             }
         }
         if (expectedVersion > 0 && existing.version != expectedVersion) {
-            return Response.status(409, "Document version mismatch. Expected version: " + expectedVersion + ", current: " + existing.version).build();
+            return Response.status(
+                            409,
+                            "Document version mismatch. Expected version: " + expectedVersion + ", current: "
+                                    + existing.version)
+                    .build();
         }
-        if (payload.containsKey("title") && payload.get("title") instanceof String v) existing.title = v;
-        if (payload.containsKey("authors") && payload.get("authors") instanceof String v) existing.authors = v;
-        if (payload.containsKey("publicationYear") && payload.get("publicationYear") instanceof Number v) existing.pubYear = v.intValue();
-        if (payload.containsKey("journal") && payload.get("journal") instanceof String v) existing.journal = v;
-        if (payload.containsKey("volume") && payload.get("volume") instanceof String v) existing.volume = v;
-        if (payload.containsKey("issue") && payload.get("issue") instanceof String v) existing.issue = v;
-        if (payload.containsKey("pages") && payload.get("pages") instanceof String v) existing.pages = v;
-        if (payload.containsKey("doi") && payload.get("doi") instanceof String v) existing.doi = v;
+        applyDocumentUpdates(existing, payload);
         existing.version = existing.version + 1;
         existing.persist();
         Map<String, Object> resp = new HashMap<>();
@@ -189,10 +197,31 @@ public class LibraryResource {
         return Response.ok(resp).build();
     }
 
+    private static void applyDocumentUpdates(Document existing, Map<String, Object> payload) {
+        applyStringField(payload, "title", value -> existing.title = value);
+        applyStringField(payload, "authors", value -> existing.authors = value);
+        applyStringField(payload, "journal", value -> existing.journal = value);
+        applyStringField(payload, "volume", value -> existing.volume = value);
+        applyStringField(payload, "issue", value -> existing.issue = value);
+        applyStringField(payload, "pages", value -> existing.pages = value);
+        applyStringField(payload, "doi", value -> existing.doi = value);
+        if (payload.get("publicationYear") instanceof Number value) {
+            existing.pubYear = value.intValue();
+        }
+    }
+
+    private static void applyStringField(
+            Map<String, Object> payload, String key, java.util.function.Consumer<String> setter) {
+        if (payload.get(key) instanceof String value) {
+            setter.accept(value);
+        }
+    }
+
     @GET
     @Path("/documents/{id}/artifacts")
     public Response getArtifacts(@PathParam("id") UUID docId) {
-        return Response.ok(toArtifactDtos(Artifact.list("documentId = ?1", docId))).build();
+        return Response.ok(toArtifactDtos(Artifact.list("documentId = ?1", docId)))
+                .build();
     }
 
     /** Maps artifacts to the public DTO shape, keeping storage paths and checksums server-side. */
@@ -220,7 +249,8 @@ public class LibraryResource {
         Document document = Document.findById(docId);
         if (document == null) {
             return Response.status(Response.Status.NOT_FOUND)
-                    .entity(Map.of("error", "Document not found")).build();
+                    .entity(Map.of(ERROR, DOCUMENT_NOT_FOUND))
+                    .build();
         }
         // Stage the bytes so the artifact workflow can read them by temp ref,
         // mirroring the upload-pipeline payload shape (see UploadResource).
@@ -234,8 +264,7 @@ public class LibraryResource {
         // Store the documentId + tempInputRef inside the typed JSON payload so the
         // workflow attaches the new artifact to the existing document and so
         // processing-history can find this job.
-        job.payload = objectMapper.writeValueAsString(
-                WorkflowPayload.addArtifact(docId, tempRef, originalFilename));
+        job.payload = objectMapper.writeValueAsString(WorkflowPayload.addArtifact(docId, tempRef, originalFilename));
         job.submittedAt = Instant.now();
         job.persist();
         Map<String, Object> resp = new HashMap<>();
@@ -248,7 +277,8 @@ public class LibraryResource {
     @GET
     @Path("/documents/{id}/processing-history")
     public Response getProcessingHistory(@PathParam("id") UUID docId) {
-        List<WorkflowJob> jobs = WorkflowJob.find("payload LIKE ?1", "%\"" + docId.toString() + "\"%").list();
+        List<WorkflowJob> jobs = WorkflowJob.find("payload LIKE ?1", "%\"" + docId.toString() + "\"%")
+                .list();
         List<Map<String, Object>> result = new ArrayList<>();
         for (WorkflowJob j : jobs) {
             Map<String, Object> item = new HashMap<>();
@@ -278,11 +308,13 @@ public class LibraryResource {
         Artifact artifact = Artifact.findById(artifactId);
         if (artifact == null) {
             return Response.status(Response.Status.NOT_FOUND)
-                    .entity(Map.of("error", "Artifact not found")).build();
+                    .entity(Map.of(ERROR, "Artifact not found"))
+                    .build();
         }
         if (artifact.status != ArtifactState.AVAILABLE) {
             return Response.status(Response.Status.CONFLICT)
-                    .entity(Map.of("error", "Artifact not available: " + artifact.status)).build();
+                    .entity(Map.of(ERROR, "Artifact not available: " + artifact.status))
+                    .build();
         }
 
         InputStream data;
@@ -290,7 +322,8 @@ public class LibraryResource {
             data = storage.load(artifactId);
         } catch (RuntimeException e) {
             return Response.status(Response.Status.NOT_FOUND)
-                    .entity(Map.of("error", "Artifact bytes missing from storage")).build();
+                    .entity(Map.of(ERROR, "Artifact bytes missing from storage"))
+                    .build();
         }
 
         StreamingOutput stream = output -> {
@@ -300,8 +333,7 @@ public class LibraryResource {
         };
         return Response.ok(stream)
                 .type("application/pdf")
-                .header("Content-Disposition",
-                        "inline; filename=\"" + artifact.originalFilename + "\"")
+                .header("Content-Disposition", "inline; filename=\"" + artifact.originalFilename + "\"")
                 .build();
     }
 }

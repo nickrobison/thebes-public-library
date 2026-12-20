@@ -1,5 +1,8 @@
 package com.nickrobison.tpl.resource;
 
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.*;
+
 import com.nickrobison.tpl.workflow.WorkflowJob;
 import com.nickrobison.tpl.workflow.WorkflowStatus;
 import com.nickrobison.tpl.workflow.WorkflowType;
@@ -8,11 +11,9 @@ import jakarta.inject.Inject;
 import jakarta.transaction.UserTransaction;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
-
-import static io.restassured.RestAssured.given;
-import static org.hamcrest.Matchers.*;
 
 @QuarkusTest
 public class UploadResourceIT {
@@ -37,15 +38,14 @@ public class UploadResourceIT {
 
     @Test
     public void testUploadReturnsImportId() {
-        given()
-            .multiPart("file", "sample.pdf", "PDF-BYTES".getBytes(), "application/pdf")
-            .when()
-            .post("/api/v1/upload")
-            .then()
-            .statusCode(200)
-            .body("importId", notNullValue())
-            .body("status", equalTo("PENDING"))
-            .body("originalFilename", equalTo("sample.pdf"));
+        given().multiPart("file", "sample.pdf", "PDF-BYTES".getBytes(StandardCharsets.UTF_8), "application/pdf")
+                .when()
+                .post("/api/v1/upload")
+                .then()
+                .statusCode(200)
+                .body("importId", notNullValue())
+                .body("status", equalTo("PENDING"))
+                .body("originalFilename", equalTo("sample.pdf"));
     }
 
     @Test
@@ -63,18 +63,13 @@ public class UploadResourceIT {
             job.persist();
         });
 
-        given()
-            .when()
-            .get("/api/v1/imports/{id}", jobId)
-            .then()
-            .statusCode(200)
-            .body("id", equalTo(jobId.toString()))
-            .body("status", equalTo("PENDING"));
+        given().when()
+                .get("/api/v1/imports/{id}", jobId)
+                .then()
+                .statusCode(200)
+                .body("id", equalTo(jobId.toString()))
+                .body("status", equalTo("PENDING"));
 
-        given()
-            .when()
-            .get("/api/v1/imports/{id}", UUID.randomUUID())
-            .then()
-            .statusCode(404);
+        given().when().get("/api/v1/imports/{id}", UUID.randomUUID()).then().statusCode(404);
     }
 }

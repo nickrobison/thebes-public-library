@@ -1,5 +1,11 @@
 package com.nickrobison.tpl.resource;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
 import com.nickrobison.tpl.workflow.Workflow;
 import com.nickrobison.tpl.workflow.WorkflowJob;
 import com.nickrobison.tpl.workflow.WorkflowService;
@@ -18,12 +24,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
 
 @QuarkusComponentTest
 class WorkflowStatusWebSocketTest {
@@ -57,9 +57,8 @@ class WorkflowStatusWebSocketTest {
             return job;
         });
 
-        CompletableFuture<List<WorkflowStatusMessage>> collected = endpoint.onOpen(jobId.toString())
-                .collect().asList()
-                .subscribe().asCompletionStage();
+        CompletableFuture<List<WorkflowStatusMessage>> collected =
+                endpoint.onOpen(jobId.toString()).collect().asList().subscribe().asCompletionStage();
 
         try {
             assertTrue(lookupStarted.await(5, TimeUnit.SECONDS), "snapshot lookup should start");
@@ -88,22 +87,23 @@ class WorkflowStatusWebSocketTest {
         when(workflow.getStage(jobId)).thenReturn(BroadcastProcessor.create());
         when(workflowService.getStatus(any())).thenReturn(null);
 
-        List<WorkflowStatusMessage> messages = endpoint.onOpen(jobId.toString())
-                .collect().asList()
-                .await().indefinitely();
+        List<WorkflowStatusMessage> messages =
+                endpoint.onOpen(jobId.toString()).collect().asList().await().indefinitely();
 
         assertEquals(1, messages.size());
         assertNull(messages.get(0).status());
-        assertTrue(messages.get(0).error().contains("not found"), messages.get(0).error());
+        assertTrue(
+                messages.get(0).error().contains("not found"), messages.get(0).error());
     }
 
     @Test
     void invalidJobIdReturnsConcreteErrorPayload() {
-        List<WorkflowStatusMessage> messages = endpoint.onOpen("not-a-uuid")
-                .collect().asList()
-                .await().indefinitely();
+        List<WorkflowStatusMessage> messages =
+                endpoint.onOpen("not-a-uuid").collect().asList().await().indefinitely();
 
         assertEquals(1, messages.size());
-        assertTrue(messages.get(0).error().contains("Invalid job id"), messages.get(0).error());
+        assertTrue(
+                messages.get(0).error().contains("Invalid job id"),
+                messages.get(0).error());
     }
 }
