@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@nickrobison/colophon-notifications'
 
 interface InlineEditProps {
   field: string;
@@ -34,7 +34,7 @@ export function InlineEdit({ field, value, onSave, placeholder }: InlineEditProp
     setIsEditing(false);
     if (editValue !== value) {
       onSave(field, editValue);
-      toast.success(`${field} updated`);
+      notify.success(`${field} updated`);
     }
   };
 

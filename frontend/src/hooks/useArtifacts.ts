@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { notify } from '@nickrobison/colophon-notifications'
 
 interface Artifact {
   id: string;
@@ -76,10 +76,10 @@ export function useArtifacts(documentId: string) {
   const mutation = useMutation({
     mutationFn: ({ file }: { file: File }) => uploadArtifact(documentId, file),
     onSuccess: (data) => {
-      toast.success('Artifact upload started');
+      notify.success('Artifact upload started');
     },
     onError: (error) => {
-      toast.error(error.message || 'Failed to upload artifact');
+      notify.error(error.message || 'Failed to upload artifact');
     }
   });
   

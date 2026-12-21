@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { notify } from '@nickrobison/colophon-notifications'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -61,11 +61,11 @@ export function ImportDialog({ onClose }: ImportDialogProps) {
       const result = (await response.json()) as UploadResult;
       setUploadResult(result);
       setSelectedFile(null);
-      toast.success(`Queued ${result.originalFilename} for import`);
+      notify.success(`Queued ${result.originalFilename} for import`);
       await queryClient.invalidateQueries({ queryKey: ["library"] });
     } catch (error) {
       console.error("Upload error:", error);
-      toast.error("Upload failed. Please try again.");
+      notify.error("Upload failed. Please try again.");
     } finally {
       setIsUploading(false);
     }

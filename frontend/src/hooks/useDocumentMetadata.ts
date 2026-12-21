@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { notify } from '@nickrobison/colophon-notifications'
 
 interface BibliographicFields {
   title: string;
@@ -97,10 +97,10 @@ export function useDocumentMetadata(documentId: string) {
     onSuccess: () => {
       // PUT returns only {id, version, status}; refetch the full document.
       void queryClient.invalidateQueries({ queryKey: ['documentMetadata', documentId] });
-      toast.success('Metadata updated successfully');
+      notify.success('Metadata updated successfully');
     },
     onError: (error) => {
-      toast.error(error.message || 'Failed to update metadata');
+      notify.error(error.message || 'Failed to update metadata');
     }
   });
 

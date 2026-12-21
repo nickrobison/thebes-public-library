@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@nickrobison/colophon-notifications'
 import { useDocumentMetadata } from '../../hooks/useDocumentMetadata';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
 import { InlineEdit } from './InlineEdit';
@@ -52,7 +52,7 @@ export function MetadataPanel({ documentId }: MetadataPanelProps) {
   }
 
   if (error) {
-    toast.error('Failed to load metadata');
+    notify.error('Failed to load metadata');
     return (
       <div className="bg-white rounded-lg shadow-sm p-6">
         <div className="text-red-600">Error loading metadata</div>

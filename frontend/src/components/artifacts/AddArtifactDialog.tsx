@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@nickrobison/colophon-notifications'
 import { useImportPolling } from '../../hooks/useArtifacts';
 
 interface AddArtifactDialogProps {
@@ -19,14 +19,14 @@ export function AddArtifactDialog({ isOpen, onClose, onUpload, documentId }: Add
   
   const { data: importStatus } = useImportPolling(uploadId || '', (status) => {
     if (status.status === 'COMPLETED') {
-      toast.success('Artifact uploaded successfully');
+      notify.success('Artifact uploaded successfully');
       onClose();
       // Refresh the artifacts list
       setTimeout(() => {
         window.location.reload();
       }, 1000);
     } else if (status.status === 'FAILED') {
-      toast.error(`Upload failed: ${status.error || 'Unknown error'}`);
+      notify.error(`Upload failed: ${status.error || 'Unknown error'}`);
       setIsUploading(false);
     }
   });
@@ -40,7 +40,7 @@ export function AddArtifactDialog({ isOpen, onClose, onUpload, documentId }: Add
   
   const handleUpload = async () => {
     if (!selectedFile) {
-      toast.error('Please select a file');
+      notify.error('Please select a file');
       return;
     }
 
@@ -49,7 +49,7 @@ export function AddArtifactDialog({ isOpen, onClose, onUpload, documentId }: Add
       const result = await onUpload(selectedFile);
       setUploadId(result.jobId);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to start upload');
+      notify.error(error instanceof Error ? error.message : 'Failed to start upload');
       setIsUploading(false);
     }
   };

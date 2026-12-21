@@ -4,16 +4,16 @@ import userEvent from '@testing-library/user-event'
 import { server } from '../../../test/setup'
 import { http, HttpResponse } from 'msw'
 import { delay } from 'msw'
-import { toast } from 'sonner'
+import { notify } from '@nickrobison/colophon-notifications'
 import { ArtifactsPanel } from './ArtifactsPanel'
 
-vi.mock('sonner', () => ({
-  toast: {
+vi.mock('@nickrobison/colophon-notifications', () => ({
+  notify: {
     success: vi.fn(),
     error: vi.fn(),
     info: vi.fn(),
   },
-  Toaster: () => null,
+  CphToaster: () => null,
 }))
 
 function makeArtifact(overrides: Partial<Record<string, unknown>> = {}) {
@@ -223,6 +223,6 @@ describe('ArtifactsPanel', () => {
     await user.click(screen.getByRole('button', { name: /bulk actions/i }))
     await user.click(screen.getByRole('button', { name: 'View' }))
 
-    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('view action on 2 items'))
+    await waitFor(() => expect(notify.info).toHaveBeenCalledWith('view action on 2 items'))
   })
 })

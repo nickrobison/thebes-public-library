@@ -5,6 +5,8 @@
 @import '@nickrobison/colophon-pdf/pdf-tokens.css';
 @import '@nickrobison/colophon-pdf/components.css';
 @import '@nickrobison/colophon-forms/components.css';
+@import '@nickrobison/colophon-notifications/notifications-tokens.css';
+@import '@nickrobison/colophon-notifications/components.css';
 
 html,
 body,

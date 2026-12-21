@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet } from '@tanstack/react-router'
-import { Toaster } from 'sonner'
 import { CphAppShell, CphThemeToggle } from '@nickrobison/colophon'
+import { CphToaster } from '@nickrobison/colophon-notifications'
 
 interface HealthStatus {
   status?: string
@@ -67,7 +67,7 @@ export default function Root() {
       }
     >
       <Outlet />
-      <Toaster richColors position="bottom-right" />
+      <CphToaster position="bottom-right" />
     </CphAppShell>
   )
 }

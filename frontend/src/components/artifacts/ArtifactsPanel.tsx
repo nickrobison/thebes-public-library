@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@nickrobison/colophon-notifications'
 import { useArtifacts } from '../../hooks/useArtifacts';
 import { useMultiSelect } from '../../hooks/useMultiSelect';
 import { AddArtifactDialog } from './AddArtifactDialog';
@@ -49,7 +49,7 @@ export function ArtifactsPanel({ documentId }: ArtifactsPanelProps) {
   }
   
   if (error) {
-    toast.error('Failed to load artifacts');
+    notify.error('Failed to load artifacts');
     return (
       <div className="bg-white rounded-lg shadow-sm p-6">
         <div className="text-red-600">Error loading artifacts</div>
@@ -106,7 +106,7 @@ export function ArtifactsPanel({ documentId }: ArtifactsPanelProps) {
               items={selectedItems()}
               onAction={(action) => {
                 console.log('Bulk action from toolbar:', action);
-                toast.info(`${action} action on ${selected.size} items`);
+                notify.info(`${action} action on ${selected.size} items`);
               }}
             />
           </div>
