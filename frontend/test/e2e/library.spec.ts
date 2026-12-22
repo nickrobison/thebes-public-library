@@ -204,10 +204,11 @@ test.describe('PDF reader', () => {
     await expect(page.getByTestId('document-workspace')).toBeVisible()
   })
 
-  test('renders the PDF canvas once the artifact is available', async ({ page }) => {
+  test('renders the PDF page image once the artifact is available', async ({ page }) => {
     const container = page.getByTestId('pdf-page-container')
     await expect(container).toBeVisible({ timeout: 30_000 })
-    await expect(container.locator('canvas')).toBeVisible({ timeout: 30_000 })
+    // EmbedPDF 3.6 paints page rasters as <img> layers, not <canvas>.
+    await expect(container.locator('.cph-pdf-stage img').first()).toBeVisible({ timeout: 30_000 })
   })
 
   test('exposes all reader controls', async ({ page }) => {
