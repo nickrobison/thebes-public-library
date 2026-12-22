@@ -8,18 +8,18 @@ const items = [
 ]
 
 describe('BulkActionButton', () => {
-  it('opens the action menu on click and calls the action', () => {
+  it('opens the action menu on click and calls the action', async () => {
     const onAction = vi.fn()
     render(<BulkActionButton items={items} onAction={onAction} />)
 
-    fireEvent.click(screen.getByRole('button', { name: /Bulk Actions/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bulk Actions' }))
 
-    expect(screen.getByRole('button', { name: 'View' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Metadata' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Processing History' })).toBeInTheDocument()
+    expect(await screen.findByRole('menuitem', { name: 'View' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Download' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Metadata' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Processing History' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Download' }))
 
     expect(onAction).toHaveBeenCalledWith('download', ['art-1', 'art-2'])
   })

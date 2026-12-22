@@ -200,7 +200,7 @@ describe('ProcessingPanel', () => {
     expect(screen.getByText(/Started:/)).toBeInTheDocument()
     expect(screen.getByText(/Ended:/)).toBeInTheDocument()
     expect(screen.getByText('Error: tesseract exploded')).toBeInTheDocument()
-    expect(screen.getByText('FAILED')).toHaveClass('bg-red-100')
+    expect(screen.getByText('FAILED')).toHaveClass('cph-badge--error')
   })
 
   it('guards against malformed stage lists in the history payload', async () => {

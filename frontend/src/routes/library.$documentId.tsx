@@ -4,7 +4,7 @@ import { useParams } from '@tanstack/react-router'
 import { getDocument } from '../api/documents'
 import { useLibrary } from '../hooks/useLibrary'
 import { usePreferences } from '../hooks/usePreferences'
-import { SplitPane } from '../components/workspace/SplitPane'
+import { CphSplitPane } from '@nickrobison/colophon'
 import { LibrarySidebar } from '../components/workspace/LibrarySidebar'
 import { PDFReader } from '../components/reader/PDFReader'
 import { MetadataPanel } from '../components/metadata/MetadataPanel'
@@ -41,6 +41,9 @@ export default function LibraryDocumentRoute() {
     return doc.artifacts.find((artifact) => artifact.isPreferred) ?? doc.artifacts[0] ?? null
   }, [document.data])
 
+  const readerZoomKey = preferredArtifact ? `${documentId}:${preferredArtifact.id}` : null
+  const readerZoom = readerZoomKey ? preferences.readerZoom[readerZoomKey] : undefined
+
   const sidebar = (
     <LibrarySidebar
       items={library.data?.items ?? []}
@@ -75,6 +78,14 @@ export default function LibraryDocumentRoute() {
       documentId={documentId}
       artifactId={preferredArtifact.id}
       downloadFilename={preferredArtifact.originalFilename ?? 'document.pdf'}
+      zoom={readerZoom}
+      onZoomChange={(zoom) => {
+        if (readerZoomKey) {
+          updatePreferences({
+            readerZoom: { ...preferences.readerZoom, [readerZoomKey]: zoom },
+          })
+        }
+      }}
     />
   ) : (
     <div className="flex h-full items-center justify-center p-6 text-sm text-cph-ink-soft">
@@ -96,13 +107,9 @@ export default function LibraryDocumentRoute() {
       </div>
 
       <div className="min-h-0 flex-1">
-        <SplitPane
-          leftPercent={leftPercent}
-          onLeftPercentChange={(percent) =>
-            updatePreferences({ splitPaneSizes: [percent, 100 - percent] })
-          }
-          left={sidebar}
-          right={
+        <CphSplitPane
+          primary={sidebar}
+          secondary={
             <div className="flex h-full min-w-0">
               <section className="min-w-0 flex-1 border-r border-cph-line bg-cph-paper-deep">
                 {reader}
@@ -117,6 +124,13 @@ export default function LibraryDocumentRoute() {
               </aside>
             </div>
           }
+          primaryPercent={leftPercent}
+          onPrimaryPercentChange={(percent) =>
+            updatePreferences({ splitPaneSizes: [percent, 100 - percent] })
+          }
+          minPrimaryPercent={15}
+          maxPrimaryPercent={70}
+          aria-label="Resize library sidebar"
         />
       </div>
     </div>
