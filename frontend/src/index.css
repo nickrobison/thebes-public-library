@@ -19,7 +19,8 @@ body {
 }
 
 /* Colophon's topbar height is hard-coded in components.css (.cph-topbar) and
-   has no exported custom property; keep this in sync with it. */
+   has no exported custom property; keep this in sync with it.
+   Upstream: make topbar height configurable (nickrobison/colophon#422). */
 :root {
   --tpl-topbar-h: 5.25rem;
 }
@@ -27,7 +28,8 @@ body {
 /* The document workspace owns the full viewport below the top bar. CphAppShell
    wraps routes in .cph-content, a reading column (max-width 64rem + padding),
    which would squeeze the split pane and add page-level overflow around a
-   viewport-height workspace. */
+   viewport-height workspace.
+   Upstream: support a full-bleed content layout (nickrobison/colophon#422). */
 .cph-content:has(.tpl-workspace) {
   max-width: none;
   padding: 0;
