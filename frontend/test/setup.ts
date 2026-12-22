@@ -106,8 +106,10 @@ Object.defineProperty(window, 'sessionStorage', {
   value: storageObj,
 })
 
-global.ResizeObserver = vi.fn().mockImplementation(() => ({
-  observe: vi.fn(),
-  unobserve: vi.fn(),
-  disconnect: vi.fn(),
-})) as unknown as typeof ResizeObserver
+// jsdom has no ResizeObserver; floating-ui (Radix popper/select) constructs one.
+// A class is required — `vi.fn()` arrow mocks are not constructible (vitest 5).
+global.ResizeObserver = class ResizeObserverMock {
+  observe = vi.fn()
+  unobserve = vi.fn()
+  disconnect = vi.fn()
+} as unknown as typeof ResizeObserver
