@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react'
 import { renderHook as rtlRenderHook, type RenderHookOptions as RTLRenderHookOptions } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Toaster } from 'sonner'
+import { CphToaster } from '@nickrobison/colophon-notifications'
 import { type ReactElement, type ReactNode } from 'react'
 import { RouterProvider } from '@tanstack/react-router'
 import { router } from '@/routes'
@@ -20,7 +20,7 @@ function Providers({ children }: { children?: ReactNode }) {
   })
   return (
     <QueryClientProvider client={queryClient}>
-      <Toaster />
+      <CphToaster />
       {children}
     </QueryClientProvider>
   )
@@ -33,7 +33,7 @@ function AllTheProviders({ children }: { children?: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-      <Toaster />
+      <CphToaster />
       {children}
     </QueryClientProvider>
   )

@@ -1,17 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '../../../test/utils/render'
-import { toast } from 'sonner'
+import { notify } from '@nickrobison/colophon-notifications'
 import { server } from '../../../test/setup'
 import { http, HttpResponse } from 'msw'
 import { ProcessingPanel } from './ProcessingPanel'
 
-vi.mock('sonner', () => ({
-  toast: {
+vi.mock('@nickrobison/colophon-notifications', () => ({
+  notify: {
     success: vi.fn(),
     error: vi.fn(),
     info: vi.fn(),
   },
-  Toaster: () => null,
+  CphToaster: () => null,
 }))
 
 describe('ProcessingPanel', () => {
@@ -42,7 +42,7 @@ describe('ProcessingPanel', () => {
 
     fireEvent.click(screen.getByText('Processing History'))
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to load processing history'))
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Failed to load processing history'))
   })
 
   it('shows an error toast when loading the processing history throws', async () => {
@@ -54,7 +54,7 @@ describe('ProcessingPanel', () => {
 
     fireEvent.click(screen.getByText('Processing History'))
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to load processing history'))
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Failed to load processing history'))
   })
 
   it('shows an error toast when the history request rejects', async () => {
@@ -64,7 +64,7 @@ describe('ProcessingPanel', () => {
 
     fireEvent.click(screen.getByText('Processing History'))
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to load processing history'))
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Failed to load processing history'))
   })
 
   it('expands via the chevron button', async () => {

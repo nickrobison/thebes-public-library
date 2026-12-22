@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@nickrobison/colophon-notifications'
 import * as Dialog from '@radix-ui/react-dialog';
 
 interface MetadataEditorModalProps {
@@ -42,7 +42,7 @@ export function MetadataEditorModal({ isOpen, onClose, initialData, onSave }: Me
 
   const handleSave = () => {
     onSave(formData);
-    toast.success('Metadata saved successfully');
+    notify.success('Metadata saved successfully');
     setHasChanges(false);
   };
 

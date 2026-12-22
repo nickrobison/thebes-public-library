@@ -5,11 +5,13 @@ import { useDocumentMetadata } from './useDocumentMetadata'
 import { server } from '../../test/setup'
 import { http, HttpResponse } from 'msw'
 
-vi.mock('sonner', () => ({
-  toast: {
+vi.mock('@nickrobison/colophon-notifications', () => ({
+  notify: {
     success: vi.fn(),
     error: vi.fn(),
+    info: vi.fn(),
   },
+  CphToaster: () => null,
 }))
 
 describe('useDocumentMetadata', () => {

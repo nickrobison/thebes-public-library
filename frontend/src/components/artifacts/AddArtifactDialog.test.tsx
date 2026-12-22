@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '../../../test/utils/render'
 import userEvent from '@testing-library/user-event'
-import { toast } from 'sonner'
+import { notify } from '@nickrobison/colophon-notifications'
 import { server } from '../../../test/setup'
 import { http, HttpResponse } from 'msw'
 import { AddArtifactDialog } from './AddArtifactDialog'
@@ -14,13 +14,13 @@ function renderDialog(open = true) {
   )
 }
 
-vi.mock('sonner', () => ({
-  toast: {
+vi.mock('@nickrobison/colophon-notifications', () => ({
+  notify: {
     success: vi.fn(),
     error: vi.fn(),
     info: vi.fn(),
   },
-  Toaster: () => null,
+  CphToaster: () => null,
 }))
 
 describe('AddArtifactDialog', () => {
@@ -87,7 +87,7 @@ describe('AddArtifactDialog', () => {
     await user.upload(fileInput, file)
     await user.click(screen.getByRole('button', { name: 'Upload' }))
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('queue full'))
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('queue full'))
     expect(screen.getByRole('button', { name: 'Upload' })).toBeEnabled()
   })
 
@@ -111,7 +111,7 @@ describe('AddArtifactDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Upload' }))
 
     await waitFor(() => expect(screen.getByText('Error: boom')).toBeInTheDocument())
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Upload failed: boom'))
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Upload failed: boom'))
   })
 
   it('falls back to an unknown-error message when a failed job has no reason', async () => {
@@ -133,7 +133,7 @@ describe('AddArtifactDialog', () => {
     await user.upload(fileInput, file)
     await user.click(screen.getByRole('button', { name: 'Upload' }))
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Upload failed: Unknown error'))
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Upload failed: Unknown error'))
   })
 
   it('colors pending jobs blue', async () => {
@@ -172,7 +172,7 @@ describe('AddArtifactDialog', () => {
     await user.upload(fileInput, file)
     await user.click(screen.getByRole('button', { name: 'Upload' }))
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Artifact uploaded successfully'))
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Artifact uploaded successfully'))
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 })

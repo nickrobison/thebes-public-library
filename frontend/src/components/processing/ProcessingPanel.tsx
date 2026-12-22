@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@nickrobison/colophon-notifications'
 import type { ProcessingHistoryItem } from '../../types/document';
 
 type WorkflowStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';
@@ -39,10 +39,10 @@ export function ProcessingPanel({ documentId }: ProcessingPanelProps) {
           data.map((run) => ({ ...run, stages: Array.isArray(run.stages) ? run.stages : [] }))
         );
       } else {
-        toast.error('Failed to load processing history');
+        notify.error('Failed to load processing history');
       }
     } catch (error) {
-      toast.error('Failed to load processing history');
+      notify.error('Failed to load processing history');
     } finally {
       setIsLoading(false);
     }
