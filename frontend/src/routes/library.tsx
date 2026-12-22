@@ -1,15 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { FileUp, LayoutGrid, Rows } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { CphButton, CphDialog } from '@nickrobison/colophon'
+import { CphSelect } from '@nickrobison/colophon-forms'
 import { LibraryTable } from '../components/library/LibraryTable'
 import { LibraryCards } from '../components/library/LibraryCards'
 import { SelectionToolbar } from '../components/library/SelectionToolbar'
@@ -105,46 +98,43 @@ export default function LibraryRoute() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Library</h1>
         <div className="flex items-center gap-2">
-          <Select value={sortField} onValueChange={(value) => handleSortChange(value as SortField, 'asc')}>
-            <SelectTrigger className="w-48" aria-label="Sort by" data-testid="sort-select">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SORT_FIELDS.map((field) => (
-                <SelectItem key={field.value} value={field.value}>
-                  {field.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div data-testid="sort-select">
+            <CphSelect
+              label="Sort by"
+              options={SORT_FIELDS}
+              value={sortField}
+              onChange={(value) => handleSortChange(value as SortField, 'asc')}
+              className="w-48"
+            />
+          </div>
 
-          <div className="flex rounded-md border border-slate-200 bg-white p-0.5">
-            <Button
-              variant={view === 'table' ? 'default' : 'ghost'}
-              size="sm"
+          <div className="flex rounded-md border border-cph-line bg-cph-paper p-0.5">
+            <CphButton
+              variant={view === 'table' ? 'primary' : 'text'}
+              className="h-9 px-3 text-xs"
               aria-label="Table view"
               data-testid="view-table"
               onClick={() => setSearch({ view: 'table' })}
             >
               <Rows className="h-4 w-4" />
               Table
-            </Button>
-            <Button
-              variant={view === 'card' ? 'default' : 'ghost'}
-              size="sm"
+            </CphButton>
+            <CphButton
+              variant={view === 'card' ? 'primary' : 'text'}
+              className="h-9 px-3 text-xs"
               aria-label="Card view"
               data-testid="view-card"
               onClick={() => setSearch({ view: 'card' })}
             >
               <LayoutGrid className="h-4 w-4" />
               Card
-            </Button>
+            </CphButton>
           </div>
 
-          <Button data-testid="open-import" onClick={() => setImportOpen(true)}>
+          <CphButton data-testid="open-import" onClick={() => setImportOpen(true)}>
             <FileUp className="mr-2 h-4 w-4" />
             Import
-          </Button>
+          </CphButton>
         </div>
       </div>
 
@@ -181,17 +171,14 @@ export default function LibraryRoute() {
         />
       )}
 
-      <Dialog open={importOpen} onOpenChange={setImportOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Import documents</DialogTitle>
-            <DialogDescription>
-              Upload a single PDF, or import a directory of PDFs in bulk.
-            </DialogDescription>
-          </DialogHeader>
-          <ImportDialog onClose={() => setImportOpen(false)} />
-        </DialogContent>
-      </Dialog>
+      <CphDialog
+        isOpen={importOpen}
+        onOpenChange={setImportOpen}
+        title="Import documents"
+        description="Upload a single PDF, or import a directory of PDFs in bulk."
+      >
+        <ImportDialog onClose={() => setImportOpen(false)} />
+      </CphDialog>
     </div>
   )
 }

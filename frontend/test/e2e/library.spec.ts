@@ -139,7 +139,7 @@ test.describe('Library', () => {
   })
 
   test('sort dropdown is interactive', async ({ page }) => {
-    await page.getByTestId('sort-select').click()
+    await page.getByTestId('sort-select').getByRole('button').click()
     await page.getByRole('option', { name: 'Publication Year' }).click()
     await expect(page).toHaveURL(/sortField=publicationYear/)
   })
