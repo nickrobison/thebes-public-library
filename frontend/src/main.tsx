@@ -39,12 +39,19 @@ const cphDomains = {
   pdf: pdfDomain,
 } as const
 
+const cphConfig = {
+  pdf: {
+    minZoom: 0.25,
+    maxZoom: 4,
+  },
+} as const
+
 const container = document.getElementById('root')
 if (!container) throw new Error('Root element not found')
 
 createRoot(container).render(
   <StrictMode>
-    <CphConfigProvider domains={cphDomains}>
+    <CphConfigProvider domains={cphDomains} config={cphConfig}>
       <CphProvider>
         <QueryClientProvider client={queryClient}>
           <RouterProvider router={router} />
