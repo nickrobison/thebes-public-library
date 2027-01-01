@@ -26,9 +26,6 @@ interface PDFReaderProps {
   onZoomChange?: (zoom: number) => void;
 }
 
-const MIN_ZOOM = 0.25;
-const MAX_ZOOM = 4;
-
 /**
  * PDF reader backed by colophon-pdf (EmbedPDF).
  *
@@ -42,6 +39,8 @@ const MAX_ZOOM = 4;
  * The colophon `CphPdfStage` exposes no fit-to-width/page API, so the fit
  * presets switch the stage layout (continuous vs single page) instead of
  * scaling the page.
+ *
+ * Zoom bounds come from the pdf domain config (`CphConfigProvider` in main.tsx).
  */
 export function PDFReader({
   artifactId,
@@ -57,8 +56,6 @@ export function PDFReader({
     <div className="flex h-full flex-col bg-cph-paper" data-testid="pdf-page-container">
       <CphPdfViewer
         source={source}
-        minZoom={MIN_ZOOM}
-        maxZoom={MAX_ZOOM}
         zoom={zoom}
         onZoomChange={onZoomChange}
       >

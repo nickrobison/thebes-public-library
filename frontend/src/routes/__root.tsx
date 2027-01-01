@@ -35,12 +35,12 @@ function HealthIndicator() {
     <span
       data-testid="health-indicator"
       className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-        isUp ? 'bg-cph-done-soft text-cph-done' : 'bg-cph-accent-soft text-cph-accent-dark'
+        isUp ? 'bg-cph-success-soft text-cph-success' : 'bg-cph-accent-soft text-cph-accent-dark'
       }`}
     >
       <span
         aria-hidden="true"
-        className={`h-1.5 w-1.5 rounded-full ${isUp ? 'bg-cph-done' : 'bg-cph-accent'}`}
+        className={`h-1.5 w-1.5 rounded-full ${isUp ? 'bg-cph-success' : 'bg-cph-accent'}`}
       />
       {label}
     </span>
@@ -50,6 +50,7 @@ function HealthIndicator() {
 export default function Root() {
   return (
     <CphAppShell
+      contentMaxWidth="full"
       topBarLeading={
         <Link
           to="/library"

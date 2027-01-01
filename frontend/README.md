@@ -5,15 +5,15 @@ built on the [colophon](https://github.com/nickrobison/colophon) design system.
 
 ## Prerequisites
 
-The colophon design-system packages (`@nickrobison/colophon`, `-forms`,
-`-table`, `-pdf`) are consumed from npm (`^0.1.1`, currently `0.1.1`).
+Colophon design-system packages are consumed from npm (currently `^0.3.0`):
+`@nickrobison/colophon`, `-config`, `-forms`, `-notifications`, `-table`, `-pdf`.
 Colophon requires React 19 (its peer dependency is `^19`), which is why this
 frontend pins React 19.
 
 ## Setup
 
 ```bash
-pnpm install          # from frontend/ (installs npm deps + colophon 0.1.1)
+pnpm install          # from frontend/ (installs npm deps incl. colophon)
 npm run dev           # Vite dev server on :3000 (proxies /api → :8080)
 ```
 

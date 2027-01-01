@@ -17,12 +17,12 @@
     "lucide-react": "^1.89.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "@nickrobison/colophon": "^0.2.2",
-    "@nickrobison/colophon-config": "^0.2.2",
-    "@nickrobison/colophon-forms": "^0.2.2",
-    "@nickrobison/colophon-notifications": "^0.2.2",
-    "@nickrobison/colophon-table": "^0.2.2",
-    "@nickrobison/colophon-pdf": "^0.2.2"
+    "@nickrobison/colophon": "^0.3.0",
+    "@nickrobison/colophon-config": "^0.3.0",
+    "@nickrobison/colophon-forms": "^0.3.0",
+    "@nickrobison/colophon-notifications": "^0.3.0",
+    "@nickrobison/colophon-table": "^0.3.0",
+    "@nickrobison/colophon-pdf": "^0.3.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

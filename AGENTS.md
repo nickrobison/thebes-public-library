@@ -110,7 +110,7 @@ com.nickrobison.tpl
 | `vite.config.mts` | Port **3000** pinned (matches CORS + Playwright). Proxy `/api`, `/health`, `/q` → `:8080` |
 | `playwright.config.ts` | `webServer` reuses Vite dev server outside CI (`reuseExistingServer: !process.env.CI`) |
 | `tsconfig.json` | `@/*` → `./src/*` alias (mirrored in Vite `resolve.alias`) |
-| `package.json` (frontend) | Colophon design-system packages are `link:../../colophon/packages/*` — requires the [colophon](https://github.com/nickrobison/colophon) repo cloned as a sibling directory (see `frontend/README.md`). |
+| `package.json` (frontend) | Colophon design-system packages (`@nickrobison/colophon*`) are consumed as published npm deps (currently `^0.3.0`). See `frontend/README.md`. |
 
 ---
 

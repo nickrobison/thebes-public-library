@@ -199,8 +199,8 @@ describe('ArtifactsPanel', () => {
 
     await waitFor(() => expect(screen.getByText('FAILED')).toBeInTheDocument())
     expect(screen.getByText('FAILED')).toBeInTheDocument()
-    expect(screen.getByText('FAILED').closest('.cph-processing-badge--failed')).not.toBeNull()
-    expect(screen.getByText('ARCHIVED').closest('.cph-processing-badge--pending')).not.toBeNull()
+    expect(screen.getByText('FAILED').closest('[data-status="failed"]')).not.toBeNull()
+    expect(screen.getByText('ARCHIVED').closest('[data-status="pending"]')).not.toBeNull()
   })
 
   it('runs a bulk action over multiple selected artifacts', async () => {
